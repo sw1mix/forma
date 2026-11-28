@@ -33,6 +33,7 @@ export function normalize(parsed: Partial<AppData>): AppData {
       webhookUrl: FORMA_SHEETS_URL,
       profile: parsed.sheets?.profile?.trim() || '',
       token: parsed.sheets?.token?.trim() || '',
+      role: parsed.sheets?.role === 'owner' ? 'owner' : parsed.sheets?.role === 'member' ? 'member' : undefined,
       lastSyncAt: parsed.sheets?.lastSyncAt,
     },
   }

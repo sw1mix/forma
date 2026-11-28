@@ -363,16 +363,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         webhookUrl: FORMA_SHEETS_URL,
         profile: sheets?.profile?.trim() || '',
         token: sheets?.token?.trim() || prev.sheets?.token || '',
+        role: sheets?.role ?? prev.sheets?.role,
         lastSyncAt: sheets?.lastSyncAt ?? prev.sheets?.lastSyncAt,
       },
     }))
   }, [])
 
-  const hydrateUser = useCallback(async (profile: string, token: string) => {
+  const hydrateUser = useCallback(async (
+    profile: string,
+    token: string,
+    role?: 'owner' | 'member',
+  ) => {
     const cfg = withDefaultSheets({
       webhookUrl: FORMA_SHEETS_URL,
       profile,
       token,
+      role: role ?? loadData().sheets?.role,
     })
     const programId = defaultProgramForProfile(profile)
 
@@ -440,7 +446,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const r = await authWithCode(code)
       if (!r.ok) return 'Не вошло: ' + r.error
       if (!r.token) return 'Сервер не выдал сессию. Обнови развёртывание Apps Script.'
-      return hydrateUser(r.name, r.token)
+      return hydrateUser(r.name, r.token, r.role)
     },
     [hydrateUser],
   )
@@ -463,7 +469,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const stored = loadData().sheets
-    if (stored?.token && stored.profile) void hydrateUser(stored.profile, stored.token)
+    if (stored?.token && stored.profile) {
+      void hydrateUser(stored.profile, stored.token, stored.role)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

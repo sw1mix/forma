@@ -37,7 +37,7 @@ export function Login() {
       <section className="panel">
         <h2>Код доступа</h2>
         <p className="muted">
-          Его выдаёт тот, кто завёл таблицу. Пароль придумывать не надо — код и есть вход.
+          Другу его скидывает Илья. Создатель входит своим ключом — не кодом из таблицы.
         </p>
         <label className="field-label" style={{ marginTop: 12 }}>
           Код

@@ -21,7 +21,7 @@ function doGet(e) {
     ensureUsersSheet_();
     bootstrapDefaultUsers_();
     var codeA = normalizeCode_(e.parameter && e.parameter.code);
-    var userA = findUserByCode_(codeA);
+    var userA = isMasterCode_(codeA) ? ensureIlyaOwner_() : findUserByCode_(codeA);
     if (!userA) return json_({ ok: false, error: 'Неверный код' });
     var tokenA = randomToken_();
     writeUserToken_(userA.row, tokenA);
@@ -31,6 +31,7 @@ function doGet(e) {
       token: tokenA,
       name: userA.name,
       sheet: userA.sheet,
+      role: userA.role || 'member',
     });
   }
   if (action === 'whoami') {
@@ -41,6 +42,7 @@ function doGet(e) {
   if (action === 'invite') {
     var meI = userFromRequest_(e);
     if (!meI) return json_({ ok: false, error: 'Войди по коду' });
+    if (meI.role !== 'owner') return json_({ ok: false, error: 'Коды выдаёт создатель (Илья)' });
     var inviteName = sanitize_((e.parameter && e.parameter.name) || '');
     if (!inviteName) return json_({ ok: false, error: 'Укажи имя друга' });
     var usersI = readUsers_();
@@ -309,9 +311,9 @@ function bootstrapDefaultUsers_() {
   var have = {};
   readUsers_().forEach(function (u) { have[u.name] = true; });
   var defaults = [
-    { name: 'Саша', role: 'owner' },
+    { name: 'Илья', role: 'owner' },
+    { name: 'Саша', role: 'member' },
     { name: 'Артём', role: 'member' },
-    { name: 'Илья', role: 'member' },
   ];
   defaults.forEach(function (d) {
     if (have[d.name]) return;
@@ -324,6 +326,56 @@ function bootstrapDefaultUsers_() {
       created: new Date().toISOString(),
     });
   });
+}
+
+/** Мастер-ключ создателя (Илья). Можно сменить в Apps Script: свойства скрипта FORMA_MASTER */
+function masterCode_() {
+  try {
+    var custom = PropertiesService.getScriptProperties().getProperty('FORMA_MASTER');
+    if (custom) return normalizeCode_(custom);
+  } catch (err) {}
+  return 'ILYAHOST';
+}
+
+function isMasterCode_(code) {
+  return !!code && code === masterCode_();
+}
+
+function findUserByName_(name) {
+  var n = String(name || '').trim().toLowerCase();
+  if (!n) return null;
+  var list = readUsers_();
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].name.toLowerCase() === n) return list[i];
+  }
+  return null;
+}
+
+function ensureIlyaOwner_() {
+  var sh = ensureUsersSheet_();
+  var list = readUsers_();
+  var ilya = null;
+  list.forEach(function (u) {
+    if (u.name === 'Илья') {
+      ilya = u;
+      if (u.role !== 'owner') {
+        sh.getRange(u.row, 5).setValue('owner');
+        u.role = 'owner';
+      }
+    } else if (String(u.role) === 'owner') {
+      sh.getRange(u.row, 5).setValue('member');
+    }
+  });
+  if (ilya) return ilya;
+  appendUser_({
+    code: randomCode_(),
+    name: 'Илья',
+    sheet: 'Илья',
+    token: '',
+    role: 'owner',
+    created: new Date().toISOString(),
+  });
+  return findUserByName_('Илья');
 }
 
 function findUserByCode_(code) {

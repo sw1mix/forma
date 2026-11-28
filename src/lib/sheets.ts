@@ -11,6 +11,7 @@ export function withDefaultSheets(config?: SheetsConfig | null): SheetsConfig {
     webhookUrl: FORMA_SHEETS_URL,
     profile: config?.profile?.trim() || '',
     token: config?.token?.trim() || '',
+    role: config?.role,
     lastSyncAt: config?.lastSyncAt,
   }
 }
@@ -254,7 +255,7 @@ export async function fetchSharedPrograms(
 export async function authWithCode(
   code: string,
 ): Promise<
-  | { ok: true; token: string; name: string; sheet: string }
+  | { ok: true; token: string; name: string; sheet: string; role: 'owner' | 'member' }
   | { ok: false; error: string }
 > {
   const clean = code.toUpperCase().replace(/[^A-Z0-9]/g, '')
@@ -271,6 +272,7 @@ export async function authWithCode(
       token: String(json.token ?? ''),
       name: String(json.name ?? ''),
       sheet: String(json.sheet ?? json.name ?? ''),
+      role: json.role === 'owner' ? 'owner' : 'member',
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Сеть' }

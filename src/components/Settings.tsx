@@ -72,8 +72,9 @@ export function Settings() {
       <section className="panel">
         <h2>Аккаунт</h2>
         <p className="muted">
-          Ты — <strong>{data.sheets?.profile || '—'}</strong>. Лист в таблице с этим именем. Протокол
-          можно брать любой: Артём качает Cookie — веса всё равно в листе Артёма.
+          Ты — <strong>{data.sheets?.profile || '—'}</strong>
+          {data.sheets?.role === 'owner' ? ' · создатель' : ''}. Лист в таблице с этим именем.
+          Протокол можно брать любой: Артём качает Cookie — веса всё равно в листе Артёма.
         </p>
         <div className="settings-actions">
           <button
@@ -122,6 +123,7 @@ export function Settings() {
         )}
       </section>
 
+      {data.sheets?.role === 'owner' && (
       <section className="panel">
         <h2>Пригласить друга</h2>
         <p className="muted">Сгенерируется код — скинь в личку. По нему он войдёт в свой лист.</p>
@@ -148,6 +150,7 @@ export function Settings() {
           </button>
         </div>
       </section>
+      )}
 
       <section className="panel">
         <h2>Вес тела</h2>

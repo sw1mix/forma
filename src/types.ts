@@ -55,6 +55,7 @@ export interface SheetsConfig {
   profile: string
   /** Сессия после входа по коду */
   token?: string
+  role?: 'owner' | 'member'
   lastSyncAt?: string
 }
 
