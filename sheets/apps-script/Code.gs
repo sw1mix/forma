@@ -15,6 +15,10 @@ function doGet(e) {
   var profile = sanitize_((e.parameter && e.parameter.profile) || '');
 
   if (action === 'ping' || action === '') {
+    try {
+      ensureUsersSheet_();
+      bootstrapDefaultUsers_();
+    } catch (err) {}
     return json_({ ok: true, pong: true, time: new Date().toISOString() });
   }
   if (action === 'auth') {
@@ -272,7 +276,7 @@ function sanitize_(name) {
 var USER_HEADERS = ['code', 'name', 'sheet', 'token', 'role', 'created'];
 
 function normalizeCode_(raw) {
-  return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
 }
 
 function randomCode_() {
@@ -337,18 +341,31 @@ function writeUserSheet_(row, sheet) {
   ensureUsersSheet_().getRange(row, 3).setValue(sheet);
 }
 
+var FRIEND_ACCOUNTS = [
+  { name: 'Илья', code: '', role: 'owner' },
+  { name: 'Саша', code: 'PECHENIKO', role: 'member' },
+  { name: 'Артём', code: 'HOGRIDER', role: 'member' },
+  { name: 'Дима', code: 'GORILLA', role: 'member' },
+  { name: 'Паша', code: 'PUFIK', role: 'member' },
+  { name: 'Алёна', code: 'WERMUTCH', role: 'member' },
+];
+
 function bootstrapDefaultUsers_() {
-  var have = {};
-  readUsers_().forEach(function (u) { have[u.name] = true; });
-  var defaults = [
-    { name: 'Илья', role: 'owner' },
-    { name: 'Саша', role: 'member' },
-    { name: 'Артём', role: 'member' },
-  ];
-  defaults.forEach(function (d) {
-    if (have[d.name]) return;
+  var sh = ensureUsersSheet_();
+  var byName = {};
+  readUsers_().forEach(function (u) { if (u.name) byName[u.name] = u; });
+  FRIEND_ACCOUNTS.forEach(function (d) {
+    var code = d.code ? normalizeCode_(d.code) : '';
+    var cur = byName[d.name];
+    if (cur) {
+      if (code && cur.code !== code) sh.getRange(cur.row, 1).setValue(code);
+      if (d.role && cur.role !== d.role && d.name === 'Илья') {
+        sh.getRange(cur.row, 5).setValue(d.role);
+      }
+      return;
+    }
     appendUser_({
-      code: randomCode_(),
+      code: code || randomCode_(),
       name: d.name,
       sheet: d.name,
       token: '',

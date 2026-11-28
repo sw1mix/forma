@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 
-const NAME_HINTS = ['Саша', 'Артём', 'Илья']
-
 export function Login() {
   const { loginWithCode } = useStore()
   const [name, setName] = useState('')
@@ -44,37 +42,25 @@ export function Login() {
       </header>
       <section className="panel">
         <h2>Вход</h2>
-        <p className="muted">Код выдаёт Илья. Имя пишешь сам — хоть «Саша», хоть кличку.</p>
+        <p className="muted">Имя пишешь сам. Код — тот, что скинул Илья.</p>
         <label className="field-label" style={{ marginTop: 12 }}>
           Как тебя зовут
           <input
             className="input"
             autoComplete="nickname"
-            placeholder="Саша, Артём, Лена…"
+            placeholder="своё имя"
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoFocus
           />
         </label>
-        <div className="segment" style={{ marginTop: 10 }}>
-          {NAME_HINTS.map((hint) => (
-            <button
-              key={hint}
-              type="button"
-              className={name === hint ? 'is-active' : ''}
-              onClick={() => setName(hint)}
-            >
-              {hint}
-            </button>
-          ))}
-        </div>
         <label className="field-label" style={{ marginTop: 12 }}>
           Код доступа
           <input
             className="input input--code"
             autoComplete="one-time-code"
             spellCheck={false}
-            placeholder="например XK29QP"
+            placeholder="твой код"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
             onKeyDown={(e) => {
