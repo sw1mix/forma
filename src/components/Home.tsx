@@ -20,7 +20,9 @@ export function Home() {
     scopedWorkouts,
     startProgramDay,
     startFreeInProtocol,
+    setSheetsConfig,
   } = useStore()
+  const needsProfile = !data.sheets?.profile?.trim()
 
   const streak = trainingStreak(scopedWorkouts)
   const weekVol = weekVolume(scopedWorkouts)
@@ -64,6 +66,32 @@ export function Home() {
           )}
         </div>
       </header>
+
+      {needsProfile && (
+        <section className="panel">
+          <h2>Как тебя зовут?</h2>
+          <p className="muted">Один раз — и синк с общей базой заработает. Ссылку на таблицу знать не нужно.</p>
+          <div className="segment" style={{ marginTop: 10 }}>
+            {['Саша', 'Артём', 'Илья'].map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() =>
+                  setSheetsConfig({
+                    webhookUrl: '',
+                    profile: name,
+                  })
+                }
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="link" style={{ marginTop: 10 }} onClick={() => setView('settings')}>
+            Другое имя →
+          </button>
+        </section>
+      )}
 
       {!activeProgram && (
         <section className="panel">

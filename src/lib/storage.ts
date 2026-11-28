@@ -1,5 +1,6 @@
 import type { AppData } from '../types'
 import { SASHA_PROGRESS } from '../data/sashaProgress'
+import { FORMA_SHEETS_URL } from './config'
 import { DEFAULT_EXERCISES, mergeExercises } from './exercises'
 
 const KEY = 'forma-diary-v1'
@@ -13,6 +14,7 @@ export function createEmptyData(): AppData {
     bodyWeight: [],
     jumpLogs: [],
     customPrograms: [],
+    sheets: { webhookUrl: FORMA_SHEETS_URL, profile: '' },
   }
 }
 
@@ -29,7 +31,11 @@ function normalize(parsed: Partial<AppData>): AppData {
     jumpLogs: Array.isArray(parsed.jumpLogs) ? parsed.jumpLogs : [],
     activeProgramId: parsed.activeProgramId,
     customPrograms: Array.isArray(parsed.customPrograms) ? parsed.customPrograms : [],
-    sheets: parsed.sheets,
+    sheets: {
+      webhookUrl: FORMA_SHEETS_URL,
+      profile: parsed.sheets?.profile?.trim() || '',
+      lastSyncAt: parsed.sheets?.lastSyncAt,
+    },
   }
 }
 

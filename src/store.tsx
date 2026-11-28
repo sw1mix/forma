@@ -18,6 +18,7 @@ import {
   type Program,
   type ProgramDay,
 } from './lib/programs'
+import { FORMA_SHEETS_URL } from './lib/config'
 import {
   fetchSharedPrograms,
   initSheetsDb,
@@ -25,6 +26,7 @@ import {
   pingSheets,
   pullFromSheets,
   pushToSheets,
+  withDefaultSheets,
 } from './lib/sheets'
 import { importJson, loadData, saveData, uid } from './lib/storage'
 import { workoutFromProgramDay } from './lib/templateSession'
@@ -75,18 +77,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     saveData(data)
   }, [data])
 
-  // Подтянуть общий каталог протоколов друзей (личные тренировки не трогаем)
+  // Всегда держим вшитый URL моста
   useEffect(() => {
-    const cfg = data.sheets
-    if (!cfg?.webhookUrl) return
+    setData((prev) => {
+      const next = withDefaultSheets(prev.sheets)
+      if (
+        prev.sheets?.webhookUrl === next.webhookUrl &&
+        (prev.sheets?.profile ?? '') === next.profile
+      ) {
+        return prev
+      }
+      return { ...prev, sheets: { ...next, profile: prev.sheets?.profile ?? '' } }
+    })
+  }, [])
+
+  // Подтянуть общий каталог протоколов друзей
+  useEffect(() => {
     let cancelled = false
-    void fetchSharedPrograms(cfg).then((r) => {
+    void fetchSharedPrograms(withDefaultSheets(data.sheets)).then((r) => {
       if (cancelled || !r.ok || r.programs.length === 0) return
       setData((prev) => {
         const merged = mergeCustomPrograms(prev.customPrograms, r.programs)
         if (merged.length === prev.customPrograms.length) {
           const same = merged.every((p) =>
-            prev.customPrograms.some((x) => x.id === p.id && JSON.stringify(x) === JSON.stringify(p)),
+            prev.customPrograms.some(
+              (x) => x.id === p.id && JSON.stringify(x) === JSON.stringify(p),
+            ),
           )
           if (same) return prev
         }
@@ -96,22 +112,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-    // только при смене webhook
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.sheets?.webhookUrl])
+  }, [data.sheets?.profile])
 
   const syncSheetsNow = useCallback((next: AppData) => {
-    if (!next.sheets?.webhookUrl || !next.sheets.profile) return
-    void pushToSheets(next.sheets, next).then((r) => {
+    const cfg = withDefaultSheets(next.sheets)
+    if (!cfg.profile) return
+    void pushToSheets(cfg, { ...next, sheets: cfg }).then((r) => {
       if (!r.ok) {
         console.warn('[FORMA sheets]', r.error)
         return
       }
       setData((cur) => ({
         ...cur,
-        sheets: cur.sheets
-          ? { ...cur.sheets, lastSyncAt: new Date().toISOString() }
-          : cur.sheets,
+        sheets: {
+          ...withDefaultSheets(cur.sheets),
+          profile: cur.sheets?.profile ?? cfg.profile,
+          lastSyncAt: new Date().toISOString(),
+        },
       }))
     })
   }, [])
@@ -326,7 +343,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const setSheetsConfig = useCallback((sheets: SheetsConfig | undefined) => {
-    setData((prev) => ({ ...prev, sheets }))
+    setData((prev) => ({
+      ...prev,
+      sheets: {
+        webhookUrl: FORMA_SHEETS_URL,
+        profile: sheets?.profile?.trim() || '',
+        lastSyncAt: sheets?.lastSyncAt ?? prev.sheets?.lastSyncAt,
+      },
+    }))
   }, [])
 
   const markSynced = useCallback(() => {
@@ -339,21 +363,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const syncPushSheets = useCallback(async () => {
-    if (!data.sheets) return 'Сначала сохрани URL и профиль'
-    const r = await pushToSheets(data.sheets, data)
+    const cfg = withDefaultSheets(data.sheets)
+    if (!cfg.profile) return 'Сначала укажи имя в «Ещё»'
+    const r = await pushToSheets(cfg, { ...data, sheets: cfg })
     if (!r.ok) return 'Ошибка: ' + r.error
     markSynced()
     return `Ок. В базе протоколов: ${r.protocols ?? '—'}${r.names ? ' (' + r.names.join(', ') + ')' : ''}`
   }, [data, markSynced])
 
   const syncPullSheets = useCallback(async () => {
-    if (!data.sheets) return 'Сначала сохрани URL и профиль'
-    const r = await pullFromSheets(data.sheets)
+    const cfg = withDefaultSheets(data.sheets)
+    if (!cfg.profile) return 'Сначала укажи имя в «Ещё»'
+    const r = await pullFromSheets(cfg)
     if (!r.ok) return 'Ошибка: ' + r.error
-    const sheets = data.sheets
     setData({
       ...r.data,
-      sheets: { ...sheets, lastSyncAt: new Date().toISOString() },
+      sheets: { ...cfg, lastSyncAt: new Date().toISOString() },
       customPrograms: mergeCustomPrograms(
         data.customPrograms,
         r.data.customPrograms ?? [],
@@ -363,46 +388,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [data.sheets, data.customPrograms])
 
   const pingSheetsConn = useCallback(async () => {
-    if (!data.sheets) return 'Сначала сохрани URL и профиль'
-    const r = await pingSheets(data.sheets)
+    const r = await pingSheets(withDefaultSheets(data.sheets))
     if (!r.ok) return 'Ошибка: ' + r.error
     return 'Связь ок' + (r.time ? ` · ${r.time}` : '')
   }, [data.sheets])
 
   const initSheetsDatabase = useCallback(async () => {
-    if (!data.sheets) return 'Сначала сохрани URL и профиль'
-    const r = await initSheetsDb(data.sheets)
+    const cfg = withDefaultSheets(data.sheets)
+    const r = await initSheetsDb(cfg)
     if (!r.ok) return 'Ошибка: ' + r.error
     markSynced()
-    // затем выгрузим личный снимок
-    const push = await pushToSheets(data.sheets, data)
-    if (!push.ok) {
-      return `База создана (${r.names.join(', ')}), но выгрузка профиля: ${push.error}`
+    if (!cfg.profile) {
+      return `База готова: ${r.names.join(', ')}. Укажи имя профиля, чтобы выгрузить свои данные.`
     }
-    return `База готова: ${r.names.join(', ')}. Лист protocols в таблице.`
+    const push = await pushToSheets(cfg, { ...data, sheets: cfg })
+    if (!push.ok) {
+      return `База создана (${r.names.join(', ')}), выгрузка профиля: ${push.error}`
+    }
+    return `База готова: ${r.names.join(', ')}`
   }, [data, markSynced])
 
   const shareProgram = useCallback(
     async (programId: string) => {
-      let sharedProg: Program | undefined
-      setData((prev) => {
-        const nextPrograms = prev.customPrograms.map((p) => {
-          if (p.id !== programId) return p
-          sharedProg = { ...p, shared: true }
-          return sharedProg
-        })
-        return { ...prev, customPrograms: nextPrograms }
-      })
-      // дождаться state — проще пушнуть явно
       const nextData: AppData = {
         ...data,
+        sheets: withDefaultSheets(data.sheets),
         customPrograms: data.customPrograms.map((p) =>
           p.id === programId ? { ...p, shared: true } : p,
         ),
       }
       setData(nextData)
-      if (!nextData.sheets?.webhookUrl) {
-        return 'Протокол помечен «общий», но нет связи с таблицей — сохрани URL в «Ещё»'
+      if (!nextData.sheets?.profile) {
+        return 'Протокол помечен «общий». Укажи имя в «Ещё», затем нажми «Выгрузить» или «Поделиться» ещё раз.'
       }
       const init = await initSheetsDb(nextData.sheets)
       if (!init.ok) return 'Ошибка init: ' + init.error

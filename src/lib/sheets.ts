@@ -1,15 +1,19 @@
 import type { AppData, SheetsConfig } from '../types'
+import { FORMA_SHEETS_URL } from './config'
 import { PROGRAMS, type Program } from './programs'
 
-function assertWebhook(url: string): string | null {
-  const u = url.trim()
-  if (!u) return 'Вставь URL веб-приложения Apps Script'
-  if (u.includes('docs.google.com/spreadsheets')) {
-    return 'Это ссылка на таблицу. Нужен URL Apps Script (…/macros/s/…/exec)'
+/** Всегда берём вшитый URL (друзьям ничего не вводить) */
+export function withDefaultSheets(config?: SheetsConfig | null): SheetsConfig {
+  return {
+    webhookUrl: FORMA_SHEETS_URL,
+    profile: config?.profile?.trim() || '',
+    lastSyncAt: config?.lastSyncAt,
   }
-  if (!u.includes('script.google.com') || !u.includes('/exec')) {
-    return 'Нужен адрес вида https://script.google.com/macros/s/…/exec'
-  }
+}
+
+function assertConfig(config: SheetsConfig): string | null {
+  if (!FORMA_SHEETS_URL) return 'В приложении не задан мост к таблице'
+  if (!config.profile.trim()) return 'Укажи своё имя профиля (Саша, Артём, …)'
   return null
 }
 
@@ -49,10 +53,9 @@ export function sharedCatalog(customPrograms: Program[]): Program[] {
 export async function pingSheets(
   config: SheetsConfig,
 ): Promise<{ ok: true; time?: string } | { ok: false; error: string }> {
-  const bad = assertWebhook(config.webhookUrl)
-  if (bad) return { ok: false, error: bad }
+  const cfg = withDefaultSheets(config)
   try {
-    const url = new URL(config.webhookUrl.trim())
+    const url = new URL(cfg.webhookUrl)
     url.searchParams.set('action', 'ping')
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
@@ -67,10 +70,9 @@ export async function pingSheets(
 export async function initSheetsDb(
   config: SheetsConfig,
 ): Promise<{ ok: true; names: string[] } | { ok: false; error: string }> {
-  const bad = assertWebhook(config.webhookUrl)
-  if (bad) return { ok: false, error: bad }
+  const cfg = withDefaultSheets(config)
   try {
-    const url = new URL(config.webhookUrl.trim())
+    const url = new URL(cfg.webhookUrl)
     url.searchParams.set('action', 'init')
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
@@ -87,12 +89,12 @@ export async function pushToSheets(
   config: SheetsConfig,
   data: AppData,
 ): Promise<{ ok: true; protocols?: number; names?: string[] } | { ok: false; error: string }> {
-  const bad = assertWebhook(config.webhookUrl)
+  const cfg = withDefaultSheets(config)
+  const bad = assertConfig(cfg)
   if (bad) return { ok: false, error: bad }
-  if (!config.profile.trim()) return { ok: false, error: 'Укажи имя профиля' }
 
   const payload = {
-    data,
+    data: { ...data, sheets: cfg },
     catalog: sharedCatalog(data.customPrograms),
   }
   const b64 = toBase64Url(payload)
@@ -104,9 +106,9 @@ export async function pushToSheets(
   }
 
   try {
-    const url = new URL(config.webhookUrl.trim())
+    const url = new URL(cfg.webhookUrl)
     url.searchParams.set('action', 'push')
-    url.searchParams.set('profile', config.profile.trim())
+    url.searchParams.set('profile', cfg.profile)
     url.searchParams.set('b64', b64)
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
@@ -124,13 +126,13 @@ export async function pushToSheets(
 export async function pullFromSheets(
   config: SheetsConfig,
 ): Promise<{ ok: true; data: AppData } | { ok: false; error: string }> {
-  const bad = assertWebhook(config.webhookUrl)
+  const cfg = withDefaultSheets(config)
+  const bad = assertConfig(cfg)
   if (bad) return { ok: false, error: bad }
-  if (!config.profile.trim()) return { ok: false, error: 'Укажи имя профиля' }
   try {
-    const url = new URL(config.webhookUrl.trim())
+    const url = new URL(cfg.webhookUrl)
     url.searchParams.set('action', 'pull')
-    url.searchParams.set('profile', config.profile.trim())
+    url.searchParams.set('profile', cfg.profile)
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
     if (!json.ok || !json.data) {
@@ -145,10 +147,9 @@ export async function pullFromSheets(
 export async function fetchSharedPrograms(
   config: SheetsConfig,
 ): Promise<{ ok: true; programs: Program[] } | { ok: false; error: string }> {
-  const bad = assertWebhook(config.webhookUrl)
-  if (bad) return { ok: false, error: bad }
+  const cfg = withDefaultSheets(config)
   try {
-    const url = new URL(config.webhookUrl.trim())
+    const url = new URL(cfg.webhookUrl)
     url.searchParams.set('action', 'catalog')
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
