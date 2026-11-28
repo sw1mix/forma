@@ -23,6 +23,39 @@ function doGet(e) {
     writeReadableProtocols_(all);
     return json_({ ok: true, initialized: true, protocols: all.length, names: all.map(function(p){return p.shortName}) });
   }
+  if (action === 'push') {
+    // запись через GET (POST у Google часто режется)
+    var profileG = sanitize_((e.parameter && e.parameter.profile) || '');
+    var b64 = (e.parameter && e.parameter.b64) || '';
+    if (!profileG) return json_({ ok: false, error: 'profile required' });
+    if (!b64) return json_({ ok: false, error: 'b64 required' });
+    try {
+      var raw = Utilities.newBlob(Utilities.base64Decode(b64)).getDataAsString('UTF-8');
+      var body = JSON.parse(raw);
+      var catalog = mergePrograms_(BUILTIN_PROGRAMS, body.catalog || (body.data && body.data.customPrograms) || []);
+      catalog = catalog.filter(function (p) {
+        if (!p || !p.id) return false;
+        if (!p.custom) return true;
+        return p.shared === true;
+      });
+      catalog = mergePrograms_(BUILTIN_PROGRAMS, catalog);
+      writeSharedPrograms_(catalog);
+      writeReadableProtocols_(catalog);
+      if (body.data) {
+        writeProfile_(profileG, body.data);
+        writeWorkoutLog_(profileG, body.data);
+      }
+      return json_({
+        ok: true,
+        protocols: readSharedPrograms_().length,
+        profile: profileG,
+        protocolNames: readSharedPrograms_().map(function (p) { return p.shortName; }),
+        via: 'get',
+      });
+    } catch (err) {
+      return json_({ ok: false, error: String(err) });
+    }
+  }
   if (action === 'catalog') {
     ensureBuiltins_();
     return json_({ ok: true, programs: readSharedPrograms_() });

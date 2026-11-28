@@ -7,8 +7,8 @@ function assertWebhook(url: string): string | null {
   if (u.includes('docs.google.com/spreadsheets')) {
     return 'Это ссылка на таблицу. Нужен URL Apps Script (…/macros/s/…/exec)'
   }
-  if (!u.includes('script.google.com') && !u.includes('/exec')) {
-    return 'Похоже не тот URL. Нужен адрес вида https://script.google.com/macros/s/…/exec'
+  if (!u.includes('script.google.com') || !u.includes('/exec')) {
+    return 'Нужен адрес вида https://script.google.com/macros/s/…/exec'
   }
   return null
 }
@@ -17,7 +17,7 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
   const text = await res.text()
   if (text.trim().startsWith('<')) {
     throw new Error(
-      'Сервер вернул HTML вместо JSON — скрипт не развёрнут или нужна авторизация. Открой URL скрипта в браузере.',
+      'Google вернул HTML вместо JSON. Обнови развёртывание Apps Script (новое) и URL …/exec.',
     )
   }
   try {
@@ -27,7 +27,25 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
   }
 }
 
-/** Проверка связи GET ?action=ping */
+function toBase64Url(obj: unknown): string {
+  const json = JSON.stringify(obj)
+  const bytes = new TextEncoder().encode(json)
+  let bin = ''
+  bytes.forEach((b) => {
+    bin += String.fromCharCode(b)
+  })
+  return btoa(bin)
+}
+
+export function sharedCatalog(customPrograms: Program[]): Program[] {
+  const sharedCustoms = customPrograms.filter((p) => p.custom && p.shared)
+  const map = new Map<string, Program>()
+  for (const p of PROGRAMS) map.set(p.id, p)
+  for (const p of sharedCustoms) map.set(p.id, p)
+  return [...map.values()]
+}
+
+/** Проверка связи */
 export async function pingSheets(
   config: SheetsConfig,
 ): Promise<{ ok: true; time?: string } | { ok: false; error: string }> {
@@ -45,7 +63,7 @@ export async function pingSheets(
   }
 }
 
-/** Создать листы protocols с Сашей/Артёмом/Прыжком — GET, без CORS-проблем POST */
+/** Создать базу: Саша / Артём / Прыжок */
 export async function initSheetsDb(
   config: SheetsConfig,
 ): Promise<{ ok: true; names: string[] } | { ok: false; error: string }> {
@@ -64,14 +82,7 @@ export async function initSheetsDb(
   }
 }
 
-export function sharedCatalog(customPrograms: Program[]): Program[] {
-  const sharedCustoms = customPrograms.filter((p) => p.custom && p.shared)
-  const map = new Map<string, Program>()
-  for (const p of PROGRAMS) map.set(p.id, p)
-  for (const p of sharedCustoms) map.set(p.id, p)
-  return [...map.values()]
-}
-
+/** Выгрузка через GET+base64 (POST у Google часто ломается) */
 export async function pushToSheets(
   config: SheetsConfig,
   data: AppData,
@@ -80,18 +91,24 @@ export async function pushToSheets(
   if (bad) return { ok: false, error: bad }
   if (!config.profile.trim()) return { ok: false, error: 'Укажи имя профиля' }
 
+  const payload = {
+    data,
+    catalog: sharedCatalog(data.customPrograms),
+  }
+  const b64 = toBase64Url(payload)
+  if (b64.length > 15000) {
+    return {
+      ok: false,
+      error: 'Слишком много данных для одной выгрузки. Экспортируй JSON или сократи историю.',
+    }
+  }
+
   try {
-    // без Content-Type — иначе preflight ломает Apps Script
-    const res = await fetch(config.webhookUrl.trim(), {
-      method: 'POST',
-      body: JSON.stringify({
-        action: 'push',
-        profile: config.profile.trim(),
-        data,
-        catalog: sharedCatalog(data.customPrograms),
-      }),
-      redirect: 'follow',
-    })
+    const url = new URL(config.webhookUrl.trim())
+    url.searchParams.set('action', 'push')
+    url.searchParams.set('profile', config.profile.trim())
+    url.searchParams.set('b64', b64)
+    const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
     if (json.ok === false) return { ok: false, error: String(json.error ?? 'Ошибка скрипта') }
     return {
