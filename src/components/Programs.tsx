@@ -22,7 +22,9 @@ export function Programs() {
     createProgram,
     upsertProgram,
     deleteProgram,
+    shareProgram,
   } = useStore()
+  const [shareMsg, setShareMsg] = useState('')
   const [openId, setOpenId] = useState(data.activeProgramId ?? programs[0]?.id ?? '')
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
@@ -39,10 +41,10 @@ export function Programs() {
         </button>
       </header>
       <p className="lede">
-        Готовые и свои протоколы. История/серия — только у активного. Свои протоколы уходят в общий
-        каталог таблицы (если в «Ещё» настроен Apps Script) — друзья увидят их после «Загрузить» /
-        обновления страницы.
+        Готовые протоколы друзей и свои. История только у активного. Свой протокол сначала виден
+        только тебе — кнопка «Поделиться» публикует его всем в общей базе.
       </p>
+      {shareMsg && <p className="toast">{shareMsg}</p>}
 
       {creating && (
         <section className="panel">
@@ -102,9 +104,13 @@ export function Programs() {
           onActivate={() => setActiveProgram(active.id)}
           onStart={(dayId) => startProgramDay(active.id, dayId)}
           onEdit={() => active.custom && setEditing(true)}
+          onShare={() => {
+            if (!active.custom) return
+            void shareProgram(active.id).then(setShareMsg)
+          }}
           onDelete={() => {
             if (!active.custom) return
-            if (confirm(`Удалить протокол «${active.name}»? Тренировки останутся в базе, но без привязки к UI.`)) {
+            if (confirm(`Удалить протокол «${active.name}»?`)) {
               deleteProgram(active.id)
               setOpenId(programs.find((p) => p.id !== active.id)?.id ?? '')
             }
@@ -136,6 +142,7 @@ function ProgramDetail({
   onActivate,
   onStart,
   onEdit,
+  onShare,
   onDelete,
 }: {
   program: Program
@@ -143,6 +150,7 @@ function ProgramDetail({
   onActivate: () => void
   onStart: (dayId: string) => void
   onEdit: () => void
+  onShare: () => void
   onDelete: () => void
 }) {
   return (
@@ -151,6 +159,11 @@ function ProgramDetail({
         <div>
           <h2>{program.name}</h2>
           <p>{program.description}</p>
+          {program.custom && (
+            <p className="muted" style={{ marginTop: 6 }}>
+              {program.shared ? 'Общий — виден друзьям' : 'Личный — только у тебя, пока не поделишься'}
+            </p>
+          )}
         </div>
         <div className="program-detail__actions">
           <button
@@ -165,6 +178,11 @@ function ProgramDetail({
               <button type="button" className="btn btn--subtle" onClick={onEdit}>
                 Редактировать
               </button>
+              {!program.shared && (
+                <button type="button" className="btn btn--primary" onClick={onShare}>
+                  Поделиться
+                </button>
+              )}
               <button type="button" className="btn btn--danger" onClick={onDelete}>
                 Удалить
               </button>

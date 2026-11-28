@@ -20,12 +20,13 @@ import {
 } from './lib/programs'
 import {
   fetchSharedPrograms,
+  initSheetsDb,
   mergeCustomPrograms,
+  pingSheets,
   pullFromSheets,
   pushToSheets,
-  seedProtocolsToSheets,
 } from './lib/sheets'
-import { importJson, loadData, mergeSashaProgress, saveData, uid } from './lib/storage'
+import { importJson, loadData, saveData, uid } from './lib/storage'
 import { workoutFromProgramDay } from './lib/templateSession'
 
 interface Store {
@@ -55,11 +56,12 @@ interface Store {
   setSheetsConfig: (sheets: SheetsConfig | undefined) => void
   syncPushSheets: () => Promise<string>
   syncPullSheets: () => Promise<string>
-  seedProtocolsSheets: () => Promise<string>
+  pingSheetsConn: () => Promise<string>
+  initSheetsDatabase: () => Promise<string>
+  shareProgram: (programId: string) => Promise<string>
   replaceData: (data: AppData) => void
   clearAll: () => void
   importFromText: (text: string) => void
-  importSashaProgress: () => number
 }
 
 const StoreContext = createContext<Store | null>(null)
@@ -327,23 +329,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setData((prev) => ({ ...prev, sheets }))
   }, [])
 
-  const syncPushSheets = useCallback(async () => {
-    if (!data.sheets) return 'Сначала укажи URL и профиль'
-    const r = await pushToSheets(data.sheets, data)
-    if (!r.ok) return r.error
+  const markSynced = useCallback(() => {
     setData((prev) => ({
       ...prev,
       sheets: prev.sheets
         ? { ...prev.sheets, lastSyncAt: new Date().toISOString() }
         : prev.sheets,
     }))
-    return 'Сохранено в таблицу'
-  }, [data])
+  }, [])
+
+  const syncPushSheets = useCallback(async () => {
+    if (!data.sheets) return 'Сначала сохрани URL и профиль'
+    const r = await pushToSheets(data.sheets, data)
+    if (!r.ok) return 'Ошибка: ' + r.error
+    markSynced()
+    return `Ок. В базе протоколов: ${r.protocols ?? '—'}${r.names ? ' (' + r.names.join(', ') + ')' : ''}`
+  }, [data, markSynced])
 
   const syncPullSheets = useCallback(async () => {
-    if (!data.sheets) return 'Сначала укажи URL и профиль'
+    if (!data.sheets) return 'Сначала сохрани URL и профиль'
     const r = await pullFromSheets(data.sheets)
-    if (!r.ok) return r.error
+    if (!r.ok) return 'Ошибка: ' + r.error
     const sheets = data.sheets
     setData({
       ...r.data,
@@ -356,18 +362,57 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return 'Загружено из таблицы'
   }, [data.sheets, data.customPrograms])
 
-  const seedProtocolsSheets = useCallback(async () => {
-    if (!data.sheets) return 'Сначала укажи URL и профиль'
-    const r = await seedProtocolsToSheets(data.sheets, data.customPrograms)
-    if (!r.ok) return r.error
-    setData((prev) => ({
-      ...prev,
-      sheets: prev.sheets
-        ? { ...prev.sheets, lastSyncAt: new Date().toISOString() }
-        : prev.sheets,
-    }))
-    return `В таблицу записано протоколов: ${r.protocols ?? 'ok'} (лист protocols)`
-  }, [data.sheets, data.customPrograms])
+  const pingSheetsConn = useCallback(async () => {
+    if (!data.sheets) return 'Сначала сохрани URL и профиль'
+    const r = await pingSheets(data.sheets)
+    if (!r.ok) return 'Ошибка: ' + r.error
+    return 'Связь ок' + (r.time ? ` · ${r.time}` : '')
+  }, [data.sheets])
+
+  const initSheetsDatabase = useCallback(async () => {
+    if (!data.sheets) return 'Сначала сохрани URL и профиль'
+    const r = await initSheetsDb(data.sheets)
+    if (!r.ok) return 'Ошибка: ' + r.error
+    markSynced()
+    // затем выгрузим личный снимок
+    const push = await pushToSheets(data.sheets, data)
+    if (!push.ok) {
+      return `База создана (${r.names.join(', ')}), но выгрузка профиля: ${push.error}`
+    }
+    return `База готова: ${r.names.join(', ')}. Лист protocols в таблице.`
+  }, [data, markSynced])
+
+  const shareProgram = useCallback(
+    async (programId: string) => {
+      let sharedProg: Program | undefined
+      setData((prev) => {
+        const nextPrograms = prev.customPrograms.map((p) => {
+          if (p.id !== programId) return p
+          sharedProg = { ...p, shared: true }
+          return sharedProg
+        })
+        return { ...prev, customPrograms: nextPrograms }
+      })
+      // дождаться state — проще пушнуть явно
+      const nextData: AppData = {
+        ...data,
+        customPrograms: data.customPrograms.map((p) =>
+          p.id === programId ? { ...p, shared: true } : p,
+        ),
+      }
+      setData(nextData)
+      if (!nextData.sheets?.webhookUrl) {
+        return 'Протокол помечен «общий», но нет связи с таблицей — сохрани URL в «Ещё»'
+      }
+      const init = await initSheetsDb(nextData.sheets)
+      if (!init.ok) return 'Ошибка init: ' + init.error
+      const r = await pushToSheets(nextData.sheets, nextData)
+      if (!r.ok) return 'Ошибка выгрузки: ' + r.error
+      markSynced()
+      return 'Протокол доступен всем друзьям'
+    },
+    [data, markSynced],
+  )
 
   const replaceData = useCallback((next: AppData) => {
     setData(next)
@@ -387,21 +432,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const importFromText = useCallback((text: string) => {
     setData(importJson(text))
-  }, [])
-
-  const importSashaProgress = useCallback(() => {
-    let added = 0
-    setData((prev) => {
-      const next = mergeSashaProgress(prev)
-      added = next.workouts.length - prev.workouts.length
-      return next
-    })
-    try {
-      localStorage.setItem('forma-sasha-seed-v1', '1')
-    } catch {
-      /* ignore */
-    }
-    return added
   }, [])
 
   const value = useMemo(
@@ -432,11 +462,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSheetsConfig,
       syncPushSheets,
       syncPullSheets,
-      seedProtocolsSheets,
+      pingSheetsConn,
+      initSheetsDatabase,
+      shareProgram,
       replaceData,
       clearAll,
       importFromText,
-      importSashaProgress,
     }),
     [
       data,
@@ -464,11 +495,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSheetsConfig,
       syncPushSheets,
       syncPullSheets,
-      seedProtocolsSheets,
+      pingSheetsConn,
+      initSheetsDatabase,
+      shareProgram,
       replaceData,
       clearAll,
       importFromText,
-      importSashaProgress,
     ],
   )
 

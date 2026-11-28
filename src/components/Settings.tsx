@@ -8,11 +8,11 @@ export function Settings() {
     importFromText,
     clearAll,
     addBodyWeight,
-    importSashaProgress,
     setSheetsConfig,
     syncPushSheets,
     syncPullSheets,
-    seedProtocolsSheets,
+    pingSheetsConn,
+    initSheetsDatabase,
     activeProgram,
     scopedWorkouts,
   } = useStore()
@@ -21,7 +21,37 @@ export function Settings() {
   const [msg, setMsg] = useState('')
   const [webhook, setWebhook] = useState(data.sheets?.webhookUrl ?? '')
   const [profile, setProfile] = useState(data.sheets?.profile ?? '')
-  const [syncing, setSyncing] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const run = async (fn: () => Promise<string>) => {
+    setBusy(true)
+    setMsg('…')
+    try {
+      const m = await fn()
+      setMsg(m)
+    } catch (e) {
+      setMsg('Ошибка: ' + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveLink = () => {
+    if (!webhook.trim() || !profile.trim()) {
+      setMsg('Нужны оба поля: URL скрипта и профиль')
+      return
+    }
+    if (webhook.includes('docs.google.com/spreadsheets')) {
+      setMsg('Это ссылка на таблицу. Нужен URL Apps Script …/exec')
+      return
+    }
+    setSheetsConfig({
+      webhookUrl: webhook.trim(),
+      profile: profile.trim(),
+      lastSyncAt: data.sheets?.lastSyncAt,
+    })
+    setMsg('Связь сохранена. Дальше: «Проверить» → «Создать базу»')
+  }
 
   const download = () => {
     const blob = new Blob([exportJson(data)], { type: 'application/json' })
@@ -34,17 +64,11 @@ export function Settings() {
     setMsg('Бэкап скачан')
   }
 
-  const onImport = async (file: File) => {
-    try {
-      const text = await file.text()
-      importFromText(text)
-      setMsg('Данные импортированы')
-    } catch {
-      setMsg('Не удалось прочитать файл')
-    }
-  }
-
   const latestBw = data.bodyWeight.at(-1)
+  const initUrl =
+    webhook.trim() && !webhook.includes('spreadsheets')
+      ? `${webhook.trim()}${webhook.includes('?') ? '&' : '?'}action=init`
+      : ''
 
   return (
     <div className="page">
@@ -55,22 +79,26 @@ export function Settings() {
       <section className="panel">
         <h2>Контекст</h2>
         <p className="muted">
-          Активный протокол:{' '}
-          <strong>{activeProgram?.name ?? 'не выбран'}</strong>
-          {activeProgram ? ` · тренировок в нём: ${scopedWorkouts.length}` : ''}
+          Активный протокол: <strong>{activeProgram?.name ?? 'не выбран'}</strong>
+          {activeProgram ? ` · тренировок: ${scopedWorkouts.length}` : ''}
         </p>
       </section>
 
       <section className="panel">
-        <h2>Google Таблица</h2>
-        <p className="muted">
-          Таблица = база: лист <code>protocols</code> (Саша / Артём / Прыжок + свои),{' '}
-          <code>protocol_exercises</code> (упражнения дней), <code>log_Имя</code> (твои подходы).
-          Нужен URL <strong>веб-приложения</strong> Apps Script (файл{' '}
-          <code>sheets/apps-script/Code.gs</code>) — не ссылка на таблицу. После обновления кода —
-          новое развёртывание.
-        </p>
-        <label className="field-label" style={{ marginTop: 10 }}>
+        <h2>Google Таблица (база)</h2>
+        <ol className="setup-steps">
+          <li>
+            Таблица → <strong>Расширения → Apps Script</strong> → вставь код из{' '}
+            <code>sheets/apps-script/Code.gs</code>
+          </li>
+          <li>
+            <strong>Развернуть → Новое развёртывание → Веб-приложение</strong> (доступ: все)
+          </li>
+          <li>Скопируй URL <code>…/exec</code> сюда (не ссылку на таблицу)</li>
+          <li>Сохранить связь → Проверить → Создать базу</li>
+        </ol>
+
+        <label className="field-label" style={{ marginTop: 12 }}>
           URL веб-приложения Apps Script
           <input
             className="input"
@@ -80,79 +108,67 @@ export function Settings() {
           />
         </label>
         <label className="field-label" style={{ marginTop: 10 }}>
-          Профиль / имя листа
+          Твой профиль (имя листа)
           <input
             className="input"
-            placeholder="Саша"
+            placeholder="Илья"
             value={profile}
             onChange={(e) => setProfile(e.target.value)}
           />
         </label>
+
         <div className="settings-actions">
-          <button
-            type="button"
-            className="btn btn--subtle"
-            onClick={() => {
-              setSheetsConfig(
-                webhook.trim() && profile.trim()
-                  ? {
-                      webhookUrl: webhook.trim(),
-                      profile: profile.trim(),
-                      lastSyncAt: data.sheets?.lastSyncAt,
-                    }
-                  : undefined,
-              )
-              setMsg('Настройки таблицы сохранены')
-            }}
-          >
+          <button type="button" className="btn btn--subtle" disabled={busy} onClick={saveLink}>
             Сохранить связь
           </button>
           <button
             type="button"
+            className="btn btn--subtle"
+            disabled={busy}
+            onClick={() => void run(pingSheetsConn)}
+          >
+            Проверить связь
+          </button>
+          <button
+            type="button"
             className="btn btn--primary"
-            disabled={syncing}
-            onClick={() => {
-              setSyncing(true)
-              void seedProtocolsSheets().then((m) => {
-                setMsg(m)
-                setSyncing(false)
-              })
-            }}
+            disabled={busy}
+            onClick={() => void run(initSheetsDatabase)}
           >
-            Записать протоколы в базу
+            Создать базу (Саша/Артём/Прыжок)
           </button>
           <button
             type="button"
             className="btn btn--subtle"
-            disabled={syncing}
-            onClick={() => {
-              setSyncing(true)
-              void syncPushSheets().then((m) => {
-                setMsg(m)
-                setSyncing(false)
-              })
-            }}
+            disabled={busy}
+            onClick={() => void run(syncPushSheets)}
           >
-            Выгрузить всё
+            Выгрузить мои данные
           </button>
           <button
             type="button"
             className="btn btn--subtle"
-            disabled={syncing}
-            onClick={() => {
-              setSyncing(true)
-              void syncPullSheets().then((m) => {
-                setMsg(m)
-                setSyncing(false)
-              })
-            }}
+            disabled={busy}
+            onClick={() => void run(syncPullSheets)}
           >
             Загрузить
           </button>
         </div>
+
+        {initUrl && (
+          <p className="muted" style={{ marginTop: 10 }}>
+            Если кнопка не проходит из-за браузера — открой вручную:{' '}
+            <a href={initUrl} target="_blank" rel="noreferrer">
+              init в новой вкладке
+            </a>
+            . Должен показаться JSON с names: Прыжок, Саша, Артём. Потом обнови таблицу.
+          </p>
+        )}
+
         {data.sheets?.lastSyncAt && (
           <p className="muted">Последний синк: {data.sheets.lastSyncAt}</p>
         )}
+        {msg && <p className={`toast ${msg.startsWith('Ошибка') ? 'toast--err' : ''}`}>{msg}</p>}
       </section>
 
       <section className="panel">
@@ -185,27 +201,13 @@ export function Settings() {
       </section>
 
       <section className="panel">
-        <h2>Данные</h2>
-        <p className="muted">
-          Локально в браузере + опционально Google Таблица. Прогресс Саши из Excel привязан только к
-          протоколу Cookie.
-        </p>
+        <h2>Бэкап</h2>
         <div className="settings-actions">
           <button type="button" className="btn btn--primary" onClick={download}>
             Экспорт JSON
           </button>
           <button type="button" className="btn btn--subtle" onClick={() => fileRef.current?.click()}>
             Импорт JSON
-          </button>
-          <button
-            type="button"
-            className="btn btn--subtle"
-            onClick={() => {
-              const n = importSashaProgress()
-              setMsg(n > 0 ? `Добавлено тренировок Саши: ${n}` : 'Прогресс Саши уже в базе')
-            }}
-          >
-            Прогресс Саши (Excel)
           </button>
           <input
             ref={fileRef}
@@ -214,7 +216,15 @@ export function Settings() {
             hidden
             onChange={(e) => {
               const f = e.target.files?.[0]
-              if (f) void onImport(f)
+              if (!f) return
+              void f.text().then((text) => {
+                try {
+                  importFromText(text)
+                  setMsg('Данные импортированы')
+                } catch {
+                  setMsg('Ошибка: неверный файл')
+                }
+              })
               e.target.value = ''
             }}
           />
@@ -222,16 +232,15 @@ export function Settings() {
             type="button"
             className="btn btn--danger"
             onClick={() => {
-              if (confirm('Стереть все тренировки и рекорды?')) {
+              if (confirm('Стереть все локальные данные?')) {
                 clearAll()
-                setMsg('Данные очищены')
+                setMsg('Очищено')
               }
             }}
           >
-            Очистить всё
+            Очистить локально
           </button>
         </div>
-        {msg && <p className="toast">{msg}</p>}
       </section>
     </div>
   )

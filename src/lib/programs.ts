@@ -32,6 +32,8 @@ export interface Program {
   progression?: string[]
   days: ProgramDay[]
   custom?: boolean
+  /** Свой протокол виден всем только после «Поделиться» */
+  shared?: boolean
 }
 
 const ex = (
@@ -303,6 +305,7 @@ export function createBlankProgram(name: string): Program {
       },
     ],
     custom: true,
+    shared: false,
   }
 }
 
