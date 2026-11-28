@@ -12,7 +12,7 @@ const ITEMS: { id: View; label: string }[] = [
 ]
 
 export function Nav() {
-  const { view, setView, draft, startSession } = useStore()
+  const { view, setView, draft, startFreeInProtocol, activeProgram } = useStore()
 
   return (
     <nav className="nav" aria-label="Основная навигация">
@@ -31,7 +31,8 @@ export function Nav() {
                 onClick={() => {
                   if (item.id === 'session') {
                     if (draft) setView('session')
-                    else startSession()
+                    else if (activeProgram) startFreeInProtocol()
+                    else setView('programs')
                     return
                   }
                   setView(item.id)

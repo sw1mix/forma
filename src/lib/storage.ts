@@ -12,6 +12,7 @@ export function createEmptyData(): AppData {
     workouts: [],
     bodyWeight: [],
     jumpLogs: [],
+    customPrograms: [],
   }
 }
 
@@ -27,22 +28,18 @@ function normalize(parsed: Partial<AppData>): AppData {
     bodyWeight: Array.isArray(parsed.bodyWeight) ? parsed.bodyWeight : [],
     jumpLogs: Array.isArray(parsed.jumpLogs) ? parsed.jumpLogs : [],
     activeProgramId: parsed.activeProgramId,
+    customPrograms: Array.isArray(parsed.customPrograms) ? parsed.customPrograms : [],
+    sheets: parsed.sheets,
   }
 }
 
-/** Подмешивает историю Саши из Excel, не дублируя уже сохранённые id */
+/** История Саши только с programId sasha-cookie — в других протоколах не видна */
 export function mergeSashaProgress(data: AppData): AppData {
   const have = new Set(data.workouts.map((w) => w.id))
   const missing = SASHA_PROGRESS.workouts.filter((w) => !have.has(w.id))
-  if (missing.length === 0) {
-    return {
-      ...data,
-      activeProgramId: data.activeProgramId ?? 'sasha-cookie',
-    }
-  }
+  if (missing.length === 0) return data
   return {
     ...data,
-    activeProgramId: data.activeProgramId ?? 'sasha-cookie',
     workouts: [...missing, ...data.workouts].sort((a, b) =>
       b.date.localeCompare(a.date),
     ),

@@ -3,10 +3,24 @@ import { useStore } from '../store'
 import { exportJson } from '../lib/storage'
 
 export function Settings() {
-  const { data, importFromText, clearAll, addBodyWeight, importSashaProgress } = useStore()
+  const {
+    data,
+    importFromText,
+    clearAll,
+    addBodyWeight,
+    importSashaProgress,
+    setSheetsConfig,
+    syncPushSheets,
+    syncPullSheets,
+    activeProgram,
+    scopedWorkouts,
+  } = useStore()
   const fileRef = useRef<HTMLInputElement>(null)
   const [bw, setBw] = useState('')
   const [msg, setMsg] = useState('')
+  const [webhook, setWebhook] = useState(data.sheets?.webhookUrl ?? '')
+  const [profile, setProfile] = useState(data.sheets?.profile ?? '')
+  const [syncing, setSyncing] = useState(false)
 
   const download = () => {
     const blob = new Blob([exportJson(data)], { type: 'application/json' })
@@ -36,6 +50,93 @@ export function Settings() {
       <header className="page-head">
         <h1>Настройки</h1>
       </header>
+
+      <section className="panel">
+        <h2>Контекст</h2>
+        <p className="muted">
+          Активный протокол:{' '}
+          <strong>{activeProgram?.name ?? 'не выбран'}</strong>
+          {activeProgram ? ` · тренировок в нём: ${scopedWorkouts.length}` : ''}
+        </p>
+      </section>
+
+      <section className="panel">
+        <h2>Google Таблица</h2>
+        <p className="muted">
+          Да, это возможно на GitHub Pages: таблица + Apps Script как мост. Создай таблицу, вставь
+          скрипт из <code>sheets/apps-script/Code.gs</code> в репозитории, опубликуй как веб-приложение
+          и вставь URL сюда. На каждого человека — отдельный лист (имя профиля).
+        </p>
+        <label className="field-label" style={{ marginTop: 10 }}>
+          URL веб-приложения Apps Script
+          <input
+            className="input"
+            placeholder="https://script.google.com/macros/s/…/exec"
+            value={webhook}
+            onChange={(e) => setWebhook(e.target.value)}
+          />
+        </label>
+        <label className="field-label" style={{ marginTop: 10 }}>
+          Профиль / имя листа
+          <input
+            className="input"
+            placeholder="Саша"
+            value={profile}
+            onChange={(e) => setProfile(e.target.value)}
+          />
+        </label>
+        <div className="settings-actions">
+          <button
+            type="button"
+            className="btn btn--subtle"
+            onClick={() => {
+              setSheetsConfig(
+                webhook.trim() && profile.trim()
+                  ? {
+                      webhookUrl: webhook.trim(),
+                      profile: profile.trim(),
+                      lastSyncAt: data.sheets?.lastSyncAt,
+                    }
+                  : undefined,
+              )
+              setMsg('Настройки таблицы сохранены')
+            }}
+          >
+            Сохранить связь
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={syncing}
+            onClick={() => {
+              setSyncing(true)
+              void syncPushSheets().then((m) => {
+                setMsg(m)
+                setSyncing(false)
+              })
+            }}
+          >
+            Выгрузить
+          </button>
+          <button
+            type="button"
+            className="btn btn--subtle"
+            disabled={syncing}
+            onClick={() => {
+              setSyncing(true)
+              void syncPullSheets().then((m) => {
+                setMsg(m)
+                setSyncing(false)
+              })
+            }}
+          >
+            Загрузить
+          </button>
+        </div>
+        {data.sheets?.lastSyncAt && (
+          <p className="muted">Последний синк: {data.sheets.lastSyncAt}</p>
+        )}
+      </section>
 
       <section className="panel">
         <h2>Вес тела</h2>
@@ -69,7 +170,8 @@ export function Settings() {
       <section className="panel">
         <h2>Данные</h2>
         <p className="muted">
-          Всё хранится локально в браузере. Перед сменой устройства сделай бэкап JSON.
+          Локально в браузере + опционально Google Таблица. Прогресс Саши из Excel привязан только к
+          протоколу Cookie.
         </p>
         <div className="settings-actions">
           <button type="button" className="btn btn--primary" onClick={download}>
@@ -83,7 +185,7 @@ export function Settings() {
             className="btn btn--subtle"
             onClick={() => {
               const n = importSashaProgress()
-              setMsg(n > 0 ? `Добавлено тренировок Саши: ${n}` : 'Прогресс Саши уже загружен')
+              setMsg(n > 0 ? `Добавлено тренировок Саши: ${n}` : 'Прогресс Саши уже в базе')
             }}
           >
             Прогресс Саши (Excel)
@@ -113,17 +215,6 @@ export function Settings() {
           </button>
         </div>
         {msg && <p className="toast">{msg}</p>}
-      </section>
-
-      <section className="panel">
-        <h2>О FORMA</h2>
-        <p className="muted">
-          Статический дневник для GitHub Pages. Без аккаунтов и серверов — только твои подходы и
-          честная оценка максимумов.
-        </p>
-        <p className="muted">
-          Тренировок: {data.workouts.length} · упражнений в базе: {data.exercises.length}
-        </p>
       </section>
     </div>
   )

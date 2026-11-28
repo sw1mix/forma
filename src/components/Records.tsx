@@ -5,21 +5,34 @@ import { computePRs, exerciseName } from '../lib/stats'
 import { formatKg, roundNice } from '../lib/formulas'
 
 export function Records() {
-  const { data } = useStore()
-  const prs = [...computePRs(data.workouts).values()].sort((a, b) => b.e1rm - a.e1rm)
+  const { data, scopedWorkouts, activeProgram, setView } = useStore()
+  const prs = [...computePRs(scopedWorkouts).values()].sort((a, b) => b.e1rm - a.e1rm)
 
   return (
     <div className="page">
       <header className="page-head">
-        <h1>Рекорды</h1>
+        <div>
+          <h1>Рекорды</h1>
+          {activeProgram && (
+            <p className="muted" style={{ margin: '4px 0 0' }}>
+              Протокол «{activeProgram.shortName}»
+            </p>
+          )}
+        </div>
       </header>
       <p className="lede">
-        Оценка одноповторного максимума (1ПМ) по среднему формул Эпли и Бржицки. Удобно сравнивать
-        силу между разными схемами подходов.
+        Оценка 1ПМ — среднее формул Эпли и Бржицки. Считается только по активному протоколу.
       </p>
 
-      {prs.length === 0 ? (
-        <p className="empty">Рекордов ещё нет — нужна хотя бы одна тренировка с весом.</p>
+      {!activeProgram ? (
+        <p className="empty">
+          Выбери протокол.{' '}
+          <button type="button" className="link" onClick={() => setView('programs')}>
+            К программам
+          </button>
+        </p>
+      ) : prs.length === 0 ? (
+        <p className="empty">Рекордов в этом протоколе ещё нет.</p>
       ) : (
         <ul className="records-grid">
           {prs.map((pr, i) => (

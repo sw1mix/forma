@@ -6,22 +6,43 @@ import { formatKg, estimated1RM } from '../lib/formulas'
 import { useState } from 'react'
 
 export function History() {
-  const { data, resumeSession, deleteWorkout, startSession } = useStore()
+  const {
+    data,
+    resumeSession,
+    deleteWorkout,
+    startFreeInProtocol,
+    setView,
+    activeProgram,
+    scopedWorkouts,
+  } = useStore()
   const [openId, setOpenId] = useState<string | null>(null)
 
-  const sorted = [...data.workouts].sort((a, b) => b.date.localeCompare(a.date))
+  const sorted = [...scopedWorkouts].sort((a, b) => b.date.localeCompare(a.date))
 
   return (
     <div className="page">
       <header className="page-head">
-        <h1>История</h1>
-        <button type="button" className="btn btn--primary" onClick={() => startSession()}>
-          Новая
+        <div>
+          <h1>История</h1>
+          {activeProgram && (
+            <p className="muted" style={{ margin: '4px 0 0' }}>
+              Только «{activeProgram.shortName}»
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={() => (activeProgram ? startFreeInProtocol() : setView('programs'))}
+        >
+          {activeProgram ? 'Новая' : 'Протокол'}
         </button>
       </header>
 
-      {sorted.length === 0 ? (
-        <p className="empty">Тренировок пока нет.</p>
+      {!activeProgram ? (
+        <p className="empty">Выбери активный протокол — история без него пустая.</p>
+      ) : sorted.length === 0 ? (
+        <p className="empty">В этом протоколе тренировок пока нет.</p>
       ) : (
         <ul className="history-list">
           {sorted.map((w) => {
@@ -48,13 +69,10 @@ export function History() {
                     {w.exercises.map((ex) => {
                       const best = ex.sets
                         .filter((s) => s.completed && s.reps > 0)
-                        .reduce(
-                          (max, s) => {
-                            const e = estimated1RM(s.weight, s.reps)
-                            return e > max ? e : max
-                          },
-                          0,
-                        )
+                        .reduce((max, s) => {
+                          const e = estimated1RM(s.weight, s.reps)
+                          return e > max ? e : max
+                        }, 0)
                       return (
                         <div key={ex.id} className="history-ex">
                           <div className="history-ex__head">

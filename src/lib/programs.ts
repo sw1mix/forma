@@ -19,16 +19,19 @@ export interface ProgramDay {
   exercises: TemplateExercise[]
 }
 
+export type ProgramTone = 'jump' | 'cookie' | 'cyber' | 'custom'
+
 export interface Program {
   id: string
   name: string
   shortName: string
   tagline: string
   description: string
-  tone: 'jump' | 'cookie' | 'cyber'
+  tone: ProgramTone
   rules: string[]
   progression?: string[]
   days: ProgramDay[]
+  custom?: boolean
 }
 
 const ex = (
@@ -249,14 +252,58 @@ export const PROGRAMS: Program[] = [
   },
 ]
 
-export function getProgram(id: string): Program | undefined {
-  return PROGRAMS.find((p) => p.id === id)
+export function getProgram(
+  id: string,
+  customPrograms: Program[] = [],
+): Program | undefined {
+  return customPrograms.find((p) => p.id === id) ?? PROGRAMS.find((p) => p.id === id)
 }
 
-export function getProgramDay(programId: string, dayId: string) {
-  const program = getProgram(programId)
+export function allPrograms(customPrograms: Program[] = []): Program[] {
+  return [...PROGRAMS, ...customPrograms]
+}
+
+export function getProgramDay(
+  programId: string,
+  dayId: string,
+  customPrograms: Program[] = [],
+) {
+  const program = getProgram(programId, customPrograms)
   const day = program?.days.find((d) => d.id === dayId)
   return program && day ? { program, day } : null
+}
+
+/** Тренировки только активного протокола (без протокола — пусто) */
+export function scopedWorkouts(
+  workouts: { programId?: string }[],
+  programId: string | undefined,
+) {
+  if (!programId) return []
+  return workouts.filter((w) => w.programId === programId)
+}
+
+export function createBlankProgram(name: string): Program {
+  const short = name.trim().slice(0, 18) || 'Протокол'
+  const id = `custom_${crypto.randomUUID().slice(0, 8)}`
+  return {
+    id,
+    name: name.trim() || 'Мой протокол',
+    shortName: short,
+    tagline: 'Свой протокол',
+    description: 'Пользовательский протокол. Добавь дни и упражнения.',
+    tone: 'custom',
+    rules: ['Прогрессируй вес, когда техника чистая'],
+    days: [
+      {
+        id: `${id}_d1`,
+        title: 'День 1',
+        accent: 'День 1',
+        duration: '~60 мин',
+        exercises: [],
+      },
+    ],
+    custom: true,
+  }
 }
 
 export function formatRepTarget(t: TemplateExercise): string {

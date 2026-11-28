@@ -12,14 +12,25 @@ import {
 } from '../lib/stats'
 
 export function Home() {
-  const { data, startSession, setView, resumeSession } = useStore()
-  const streak = trainingStreak(data.workouts)
-  const weekVol = weekVolume(data.workouts)
-  const weekCount = workoutsThisWeek(data.workouts)
-  const prs = recentPRs(data.workouts, 45).slice(0, 4)
-  const latest = [...data.workouts]
+  const {
+    data,
+    setView,
+    resumeSession,
+    activeProgram,
+    scopedWorkouts,
+    startProgramDay,
+    startFreeInProtocol,
+  } = useStore()
+
+  const streak = trainingStreak(scopedWorkouts)
+  const weekVol = weekVolume(scopedWorkouts)
+  const weekCount = workoutsThisWeek(scopedWorkouts)
+  const prs = recentPRs(scopedWorkouts, 45).slice(0, 4)
+  const latest = [...scopedWorkouts]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 3)
+
+  const nextDay = activeProgram?.days[0]
 
   return (
     <div className="page home">
@@ -28,35 +39,85 @@ export function Home() {
         <p className="hero__brand">FORMA</p>
         <h1 className="hero__title">Дневник силы</h1>
         <p className="hero__lead">
-          Фиксируй подходы, считай максимумы и смотри, куда растёт твоя форма.
+          {activeProgram
+            ? `Активный протокол: ${activeProgram.name}. Статистика и история только по нему.`
+            : 'Выбери протокол — серия, неделя и история считаются только внутри него.'}
         </p>
         <div className="hero__actions">
-          <button type="button" className="btn btn--primary" onClick={() => setView('programs')}>
-            Выбрать программу
-          </button>
-          <button type="button" className="btn btn--ghost" onClick={() => startSession()}>
-            Пустая сессия
-          </button>
+          {activeProgram && nextDay ? (
+            <>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => startProgramDay(activeProgram.id, nextDay.id)}
+              >
+                Старт: {nextDay.accent}
+              </button>
+              <button type="button" className="btn btn--ghost" onClick={() => setView('programs')}>
+                Дни протокола
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn btn--primary" onClick={() => setView('programs')}>
+              Выбрать протокол
+            </button>
+          )}
         </div>
       </header>
 
+      {!activeProgram && (
+        <section className="panel">
+          <p className="empty" style={{ paddingTop: 6 }}>
+            Без активного протокола сводка и история пустые — так данные друзей не смешиваются.
+            Открой «Программы», сделай протокол активным или создай свой.
+          </p>
+        </section>
+      )}
+
+      {activeProgram && (
+        <section className="panel active-chip">
+          <div className="panel__head">
+            <h2>{activeProgram.shortName}</h2>
+            <button type="button" className="link" onClick={startFreeInProtocol}>
+              Свободная тренировка
+            </button>
+          </div>
+          <p className="muted" style={{ margin: 0 }}>
+            «Свободная» — разовый день внутри этого протокола, без шаблона упражнений. Отдельная
+            «пустая сессия вне протокола» больше не нужна.
+          </p>
+        </section>
+      )}
+
       <section className="panel home-programs">
         <div className="panel__head">
-          <h2>Готовые протоколы</h2>
+          <h2>Протоколы</h2>
           <button type="button" className="link" onClick={() => setView('programs')}>
-            Все
+            Все / создать
           </button>
         </div>
         <div className="home-program-grid">
-          <button type="button" className="home-program home-program--jump" onClick={() => setView('programs')}>
+          <button
+            type="button"
+            className={`home-program home-program--jump ${data.activeProgramId === 'jump-90-100' ? 'is-on' : ''}`}
+            onClick={() => setView('programs')}
+          >
             <strong>Прыжок 90→100+</strong>
             <span>Сила · мощность · скорость</span>
           </button>
-          <button type="button" className="home-program home-program--cookie" onClick={() => setView('programs')}>
+          <button
+            type="button"
+            className={`home-program home-program--cookie ${data.activeProgramId === 'sasha-cookie' ? 'is-on' : ''}`}
+            onClick={() => setView('programs')}
+          >
             <strong>Саша · Cookie</strong>
-            <span>Full body с приседом и RDL</span>
+            <span>Full body + прогресс из таблицы</span>
           </button>
-          <button type="button" className="home-program home-program--cyber" onClick={() => setView('programs')}>
+          <button
+            type="button"
+            className={`home-program home-program--cyber ${data.activeProgramId === 'artyom-cyber' ? 'is-on' : ''}`}
+            onClick={() => setView('programs')}
+          >
             <strong>Артём · Cyber</strong>
             <span>Full body 20/20/20</span>
           </button>
@@ -94,8 +155,10 @@ export function Home() {
             Все
           </button>
         </div>
-        {prs.length === 0 ? (
-          <p className="empty">Пока нет оценок 1ПМ — сохрани первую тренировку.</p>
+        {!activeProgram ? (
+          <p className="empty">Выбери протокол.</p>
+        ) : prs.length === 0 ? (
+          <p className="empty">Пока нет оценок 1ПМ в этом протоколе.</p>
         ) : (
           <ul className="pr-list">
             {prs.map((pr) => (
@@ -120,8 +183,10 @@ export function Home() {
             История
           </button>
         </div>
-        {latest.length === 0 ? (
-          <p className="empty">История пуста. Нажми «Начать тренировку».</p>
+        {!activeProgram ? (
+          <p className="empty">Выбери протокол.</p>
+        ) : latest.length === 0 ? (
+          <p className="empty">В этом протоколе пока нет тренировок.</p>
         ) : (
           <ul className="session-list">
             {latest.map((w) => (

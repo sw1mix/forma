@@ -16,20 +16,20 @@ import { exerciseProgress, weeklyVolumeSeries } from '../lib/stats'
 type Metric = 'e1rm' | 'bestWeight' | 'volume'
 
 export function Progress() {
-  const { data } = useStore()
+  const { data, scopedWorkouts, activeProgram, setView } = useStore()
   const usedExerciseIds = useMemo(() => {
     const ids = new Set<string>()
-    data.workouts.forEach((w) => w.exercises.forEach((e) => ids.add(e.exerciseId)))
+    scopedWorkouts.forEach((w) => w.exercises.forEach((e) => ids.add(e.exerciseId)))
     return [...ids]
-  }, [data.workouts])
+  }, [scopedWorkouts])
 
   const options = data.exercises.filter((e) => usedExerciseIds.includes(e.id))
   const [exerciseId, setExerciseId] = useState(options[0]?.id ?? '')
   const [metric, setMetric] = useState<Metric>('e1rm')
 
   const activeId = options.some((o) => o.id === exerciseId) ? exerciseId : options[0]?.id ?? ''
-  const points = activeId ? exerciseProgress(data.workouts, activeId) : []
-  const weekly = weeklyVolumeSeries(data.workouts, 8)
+  const points = activeId ? exerciseProgress(scopedWorkouts, activeId) : []
+  const weekly = weeklyVolumeSeries(scopedWorkouts, 8)
 
   const metricLabel =
     metric === 'e1rm' ? 'Оценка 1ПМ' : metric === 'bestWeight' ? 'Рабочий вес' : 'Тоннаж'
@@ -42,8 +42,24 @@ export function Progress() {
   return (
     <div className="page">
       <header className="page-head">
-        <h1>Прогресс</h1>
+        <div>
+          <h1>Прогресс</h1>
+          {activeProgram && (
+            <p className="muted" style={{ margin: '4px 0 0' }}>
+              Протокол «{activeProgram.shortName}» · 1ПМ = среднее Эпли + Бржицки
+            </p>
+          )}
+        </div>
       </header>
+
+      {!activeProgram ? (
+        <p className="empty">
+          Выбери активный протокол.{' '}
+          <button type="button" className="link" onClick={() => setView('programs')}>
+            К программам
+          </button>
+        </p>
+      ) : null}
 
       <section className="panel">
         <div className="panel__head">

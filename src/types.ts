@@ -1,3 +1,5 @@
+import type { Program } from './lib/programs'
+
 export type MuscleGroup =
   | 'грудь'
   | 'спина'
@@ -46,6 +48,14 @@ export interface JumpLog {
   notes?: string
 }
 
+export interface SheetsConfig {
+  /** URL веб-приложения Apps Script */
+  webhookUrl: string
+  /** Имя листа / профиля (Саша, Артём, …) */
+  profile: string
+  lastSyncAt?: string
+}
+
 export interface AppData {
   version: 1
   exercises: Exercise[]
@@ -53,6 +63,8 @@ export interface AppData {
   bodyWeight: { date: string; kg: number }[]
   jumpLogs: JumpLog[]
   activeProgramId?: string
+  customPrograms: Program[]
+  sheets?: SheetsConfig
 }
 
 export type View =

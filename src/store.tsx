@@ -7,9 +7,18 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { AppData, Exercise, JumpLog, Workout, View } from './types'
+import type { AppData, Exercise, JumpLog, SheetsConfig, Workout, View } from './types'
 import { DEFAULT_EXERCISES } from './lib/exercises'
-import { getProgramDay } from './lib/programs'
+import {
+  allPrograms,
+  createBlankProgram,
+  getProgram,
+  getProgramDay,
+  scopedWorkouts,
+  type Program,
+  type ProgramDay,
+} from './lib/programs'
+import { pullFromSheets, pushToSheets } from './lib/sheets'
 import { importJson, loadData, mergeSashaProgress, saveData, uid } from './lib/storage'
 import { workoutFromProgramDay } from './lib/templateSession'
 
@@ -18,7 +27,10 @@ interface Store {
   view: View
   setView: (v: View) => void
   draft: Workout | null
-  startSession: (title?: string) => void
+  programs: Program[]
+  activeProgram: Program | undefined
+  scopedWorkouts: Workout[]
+  startFreeInProtocol: () => void
   startProgramDay: (programId: string, dayId: string) => void
   setActiveProgram: (programId: string | undefined) => void
   resumeSession: (workout: Workout) => void
@@ -30,6 +42,13 @@ interface Store {
   addBodyWeight: (kg: number, date?: string) => void
   addJumpLog: (log: Omit<JumpLog, 'date'> & { date?: string }) => void
   deleteJumpLog: (date: string) => void
+  upsertProgram: (program: Program) => void
+  deleteProgram: (id: string) => void
+  createProgram: (name: string) => Program
+  updateProgramDay: (programId: string, day: ProgramDay) => void
+  setSheetsConfig: (sheets: SheetsConfig | undefined) => void
+  syncPushSheets: () => Promise<string>
+  syncPullSheets: () => Promise<string>
   replaceData: (data: AppData) => void
   clearAll: () => void
   importFromText: (text: string) => void
@@ -37,15 +56,6 @@ interface Store {
 }
 
 const StoreContext = createContext<Store | null>(null)
-
-function emptyWorkout(title: string): Workout {
-  return {
-    id: uid('w'),
-    date: new Date().toISOString().slice(0, 10),
-    title,
-    exercises: [],
-  }
-}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => loadData())
@@ -56,18 +66,50 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     saveData(data)
   }, [data])
 
-  const startSession = useCallback((title = 'Тренировка') => {
-    setDraft(emptyWorkout(title))
-    setView('session')
-  }, [])
+  const programs = useMemo(
+    () => allPrograms(data.customPrograms),
+    [data.customPrograms],
+  )
 
-  const startProgramDay = useCallback((programId: string, dayId: string) => {
-    const found = getProgramDay(programId, dayId)
-    if (!found) return
-    setData((prev) => ({ ...prev, activeProgramId: programId }))
-    setDraft(workoutFromProgramDay(found.program, found.day, data.workouts))
+  const activeProgram = useMemo(
+    () =>
+      data.activeProgramId
+        ? getProgram(data.activeProgramId, data.customPrograms)
+        : undefined,
+    [data.activeProgramId, data.customPrograms],
+  )
+
+  const scoped = useMemo(
+    () => scopedWorkouts(data.workouts, data.activeProgramId) as Workout[],
+    [data.workouts, data.activeProgramId],
+  )
+
+  const startFreeInProtocol = useCallback(() => {
+    if (!data.activeProgramId || !activeProgram) {
+      setView('programs')
+      return
+    }
+    setDraft({
+      id: uid('w'),
+      date: new Date().toISOString().slice(0, 10),
+      title: `${activeProgram.shortName}: свободная`,
+      programId: data.activeProgramId,
+      exercises: [],
+    })
     setView('session')
-  }, [data.workouts])
+  }, [data.activeProgramId, activeProgram])
+
+  const startProgramDay = useCallback(
+    (programId: string, dayId: string) => {
+      const found = getProgramDay(programId, dayId, data.customPrograms)
+      if (!found) return
+      const history = scopedWorkouts(data.workouts, programId) as Workout[]
+      setData((prev) => ({ ...prev, activeProgramId: programId }))
+      setDraft(workoutFromProgramDay(found.program, found.day, history))
+      setView('session')
+    },
+    [data.customPrograms, data.workouts],
+  )
 
   const setActiveProgram = useCallback((programId: string | undefined) => {
     setData((prev) => ({ ...prev, activeProgramId: programId }))
@@ -86,6 +128,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!draft) return
     const cleaned: Workout = {
       ...draft,
+      programId: draft.programId ?? data.activeProgramId,
       exercises: draft.exercises
         .map((ex) => ({
           ...ex,
@@ -100,16 +143,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     setData((prev) => {
       const exists = prev.workouts.some((w) => w.id === cleaned.id)
-      return {
+      const next: AppData = {
         ...prev,
         workouts: exists
           ? prev.workouts.map((w) => (w.id === cleaned.id ? cleaned : w))
           : [cleaned, ...prev.workouts],
       }
+      if (prev.sheets?.webhookUrl && prev.sheets.profile) {
+        void pushToSheets(prev.sheets, next).then((r) => {
+          if (r.ok) {
+            setData((cur) => ({
+              ...cur,
+              sheets: cur.sheets
+                ? { ...cur.sheets, lastSyncAt: new Date().toISOString() }
+                : cur.sheets,
+            }))
+          }
+        })
+      }
+      return next
     })
     setDraft(null)
     setView('history')
-  }, [draft])
+  }, [draft, data.activeProgramId])
 
   const discardSession = useCallback(() => {
     setDraft(null)
@@ -166,6 +222,81 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
+  const upsertProgram = useCallback((program: Program) => {
+    setData((prev) => {
+      const exists = prev.customPrograms.some((p) => p.id === program.id)
+      return {
+        ...prev,
+        customPrograms: exists
+          ? prev.customPrograms.map((p) => (p.id === program.id ? program : p))
+          : [...prev.customPrograms, program],
+        activeProgramId: prev.activeProgramId ?? program.id,
+      }
+    })
+  }, [])
+
+  const createProgram = useCallback((name: string) => {
+    const program = createBlankProgram(name)
+    setData((prev) => ({
+      ...prev,
+      customPrograms: [...prev.customPrograms, program],
+      activeProgramId: program.id,
+    }))
+    return program
+  }, [])
+
+  const deleteProgram = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      customPrograms: prev.customPrograms.filter((p) => p.id !== id),
+      activeProgramId: prev.activeProgramId === id ? undefined : prev.activeProgramId,
+    }))
+  }, [])
+
+  const updateProgramDay = useCallback((programId: string, day: ProgramDay) => {
+    setData((prev) => ({
+      ...prev,
+      customPrograms: prev.customPrograms.map((p) => {
+        if (p.id !== programId) return p
+        const has = p.days.some((d) => d.id === day.id)
+        return {
+          ...p,
+          days: has ? p.days.map((d) => (d.id === day.id ? day : d)) : [...p.days, day],
+        }
+      }),
+    }))
+  }, [])
+
+  const setSheetsConfig = useCallback((sheets: SheetsConfig | undefined) => {
+    setData((prev) => ({ ...prev, sheets }))
+  }, [])
+
+  const syncPushSheets = useCallback(async () => {
+    if (!data.sheets) return 'Сначала укажи URL и профиль'
+    const r = await pushToSheets(data.sheets, data)
+    if (!r.ok) return r.error
+    setData((prev) => ({
+      ...prev,
+      sheets: prev.sheets
+        ? { ...prev.sheets, lastSyncAt: new Date().toISOString() }
+        : prev.sheets,
+    }))
+    return 'Сохранено в таблицу'
+  }, [data])
+
+  const syncPullSheets = useCallback(async () => {
+    if (!data.sheets) return 'Сначала укажи URL и профиль'
+    const r = await pullFromSheets(data.sheets)
+    if (!r.ok) return r.error
+    const sheets = data.sheets
+    setData({
+      ...r.data,
+      sheets: { ...sheets, lastSyncAt: new Date().toISOString() },
+      customPrograms: r.data.customPrograms ?? [],
+    })
+    return 'Загружено из таблицы'
+  }, [data.sheets])
+
   const replaceData = useCallback((next: AppData) => {
     setData(next)
   }, [])
@@ -177,8 +308,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       workouts: [],
       bodyWeight: [],
       jumpLogs: [],
+      customPrograms: [],
+      sheets: data.sheets,
     })
-  }, [])
+  }, [data.sheets])
 
   const importFromText = useCallback((text: string) => {
     setData(importJson(text))
@@ -205,7 +338,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       view,
       setView,
       draft,
-      startSession,
+      programs,
+      activeProgram,
+      scopedWorkouts: scoped,
+      startFreeInProtocol,
       startProgramDay,
       setActiveProgram,
       resumeSession,
@@ -217,6 +353,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addBodyWeight,
       addJumpLog,
       deleteJumpLog,
+      upsertProgram,
+      deleteProgram,
+      createProgram,
+      updateProgramDay,
+      setSheetsConfig,
+      syncPushSheets,
+      syncPullSheets,
       replaceData,
       clearAll,
       importFromText,
@@ -226,7 +369,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       data,
       view,
       draft,
-      startSession,
+      programs,
+      activeProgram,
+      scoped,
+      startFreeInProtocol,
       startProgramDay,
       setActiveProgram,
       resumeSession,
@@ -238,6 +384,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addBodyWeight,
       addJumpLog,
       deleteJumpLog,
+      upsertProgram,
+      deleteProgram,
+      createProgram,
+      updateProgramDay,
+      setSheetsConfig,
+      syncPushSheets,
+      syncPullSheets,
       replaceData,
       clearAll,
       importFromText,
