@@ -23,6 +23,7 @@ import {
   mergeCustomPrograms,
   pullFromSheets,
   pushToSheets,
+  seedProtocolsToSheets,
 } from './lib/sheets'
 import { importJson, loadData, mergeSashaProgress, saveData, uid } from './lib/storage'
 import { workoutFromProgramDay } from './lib/templateSession'
@@ -54,6 +55,7 @@ interface Store {
   setSheetsConfig: (sheets: SheetsConfig | undefined) => void
   syncPushSheets: () => Promise<string>
   syncPullSheets: () => Promise<string>
+  seedProtocolsSheets: () => Promise<string>
   replaceData: (data: AppData) => void
   clearAll: () => void
   importFromText: (text: string) => void
@@ -346,10 +348,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setData({
       ...r.data,
       sheets: { ...sheets, lastSyncAt: new Date().toISOString() },
-      customPrograms: r.data.customPrograms ?? [],
+      customPrograms: mergeCustomPrograms(
+        data.customPrograms,
+        r.data.customPrograms ?? [],
+      ),
     })
     return 'Загружено из таблицы'
-  }, [data.sheets])
+  }, [data.sheets, data.customPrograms])
+
+  const seedProtocolsSheets = useCallback(async () => {
+    if (!data.sheets) return 'Сначала укажи URL и профиль'
+    const r = await seedProtocolsToSheets(data.sheets, data.customPrograms)
+    if (!r.ok) return r.error
+    setData((prev) => ({
+      ...prev,
+      sheets: prev.sheets
+        ? { ...prev.sheets, lastSyncAt: new Date().toISOString() }
+        : prev.sheets,
+    }))
+    return `В таблицу записано протоколов: ${r.protocols ?? 'ok'} (лист protocols)`
+  }, [data.sheets, data.customPrograms])
 
   const replaceData = useCallback((next: AppData) => {
     setData(next)
@@ -414,6 +432,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSheetsConfig,
       syncPushSheets,
       syncPullSheets,
+      seedProtocolsSheets,
       replaceData,
       clearAll,
       importFromText,
@@ -445,6 +464,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSheetsConfig,
       syncPushSheets,
       syncPullSheets,
+      seedProtocolsSheets,
       replaceData,
       clearAll,
       importFromText,

@@ -12,6 +12,7 @@ export function Settings() {
     setSheetsConfig,
     syncPushSheets,
     syncPullSheets,
+    seedProtocolsSheets,
     activeProgram,
     scopedWorkouts,
   } = useStore()
@@ -63,11 +64,11 @@ export function Settings() {
       <section className="panel">
         <h2>Google Таблица</h2>
         <p className="muted">
-          Нужен URL <strong>веб-приложения Apps Script</strong> (не ссылка на таблицу). Код:
-          <code>sheets/apps-script/Code.gs</code> → в таблице Расширения → Apps Script → вставить →
-          Развернуть. Личный лист = имя профиля; общие протоколы друзей — лист{' '}
-          <code>_FORMA_PROTOCOLS</code>. После правок скрипта сделай <strong>новое</strong>{' '}
-          развёртывание.
+          Таблица = база: лист <code>protocols</code> (Саша / Артём / Прыжок + свои),{' '}
+          <code>protocol_exercises</code> (упражнения дней), <code>log_Имя</code> (твои подходы).
+          Нужен URL <strong>веб-приложения</strong> Apps Script (файл{' '}
+          <code>sheets/apps-script/Code.gs</code>) — не ссылка на таблицу. После обновления кода —
+          новое развёртывание.
         </p>
         <label className="field-label" style={{ marginTop: 10 }}>
           URL веб-приложения Apps Script
@@ -112,13 +113,27 @@ export function Settings() {
             disabled={syncing}
             onClick={() => {
               setSyncing(true)
+              void seedProtocolsSheets().then((m) => {
+                setMsg(m)
+                setSyncing(false)
+              })
+            }}
+          >
+            Записать протоколы в базу
+          </button>
+          <button
+            type="button"
+            className="btn btn--subtle"
+            disabled={syncing}
+            onClick={() => {
+              setSyncing(true)
               void syncPushSheets().then((m) => {
                 setMsg(m)
                 setSyncing(false)
               })
             }}
           >
-            Выгрузить
+            Выгрузить всё
           </button>
           <button
             type="button"

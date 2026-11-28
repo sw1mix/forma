@@ -1,18 +1,17 @@
 /**
- * FORMA ↔ Google Sheets
- *
- * 1. В таблице: Расширения → Apps Script → вставь этот код целиком.
- * 2. Развернуть → Новое развёртывание → веб-приложение
- *    - Выполнять от: меня
- *    - Кто имеет доступ: все
- * 3. URL веб-приложения → FORMA → Ещё (НЕ ссылку на таблицу).
+ * FORMA — Google Sheets как база
  *
  * Листы:
- * - имя профиля (Саша, Тест…) — личные тренировки / активный протокол
- * - _FORMA_PROTOCOLS — общий каталог своих протоколов (видят все)
+ *   protocols            — все протоколы (Саша, Артём, Прыжок + свои)
+ *   protocol_exercises   — упражнения дней (плоская таблица)
+ *   log_<профиль>        — подходы пользователя (читаемый лог)
+ *   <профиль>            — JSON-снимок (для полного restore)
+ *   _FORMA_PROTOCOLS     — JSON каталога (служебный)
+ *
+ * После вставки кода: Развернуть → новое веб-приложение → URL в FORMA → Ещё.
  */
 
-var SHARED_SHEET = '_FORMA_PROTOCOLS'
+var SHARED_JSON = '_FORMA_PROTOCOLS'
 
 function doGet(e) {
   var action = String((e.parameter && e.parameter.action) || '').toLowerCase()
@@ -23,7 +22,11 @@ function doGet(e) {
   if (action === 'catalog') {
     return json_({ ok: true, programs: readSharedPrograms_() })
   }
-  return json_({ ok: true, message: 'FORMA Sheets bridge' })
+  return json_({
+    ok: true,
+    message: 'FORMA DB',
+    sheets: ['protocols', 'protocol_exercises', 'log_<profile>'],
+  })
 }
 
 function doPost(e) {
@@ -32,11 +35,21 @@ function doPost(e) {
     var profile = sanitize_(body.profile || '')
     if (!profile) return json_({ ok: false, error: 'profile required' })
 
-    if (body.action === 'push') {
-      if (!body.data) return json_({ ok: false, error: 'data required' })
-      writeProfile_(profile, body.data)
-      mergeSharedPrograms_(body.data.customPrograms || [])
-      return json_({ ok: true, sharedCount: readSharedPrograms_().length })
+    if (body.action === 'push' || body.action === 'seed') {
+      var catalog = body.catalog || (body.data && body.data.customPrograms) || []
+      if (catalog.length) {
+        writeSharedPrograms_(catalog)
+        writeReadableProtocols_(catalog)
+      }
+      if (body.data) {
+        writeProfile_(profile, body.data)
+        writeWorkoutLog_(profile, body.data)
+      }
+      return json_({
+        ok: true,
+        protocols: readSharedPrograms_().length,
+        profile: profile,
+      })
     }
     if (body.action === 'pull') {
       return json_({ ok: true, data: buildPull_(profile) })
@@ -48,22 +61,160 @@ function doPost(e) {
 }
 
 function sanitize_(name) {
-  return String(name).trim().slice(0, 80).replace(/[\\\/\?\*\[\]]/g, '_')
+  return String(name)
+    .trim()
+    .slice(0, 80)
+    .replace(/[\\\/\?\*\[\]]/g, '_')
 }
 
-function sheetFor_(name) {
-  var ss = SpreadsheetApp.getActive()
+function ss_() {
+  return SpreadsheetApp.getActive()
+}
+
+function ensureSheet_(name) {
+  var ss = ss_()
   var sh = ss.getSheetByName(name)
-  if (!sh) {
-    sh = ss.insertSheet(name)
-    sh.getRange('A1').setValue(name === SHARED_SHEET ? '[]' : '{}')
-    sh.getRange('B1').setValue('created')
-  }
+  if (!sh) sh = ss.insertSheet(name)
   return sh
 }
 
+function writeSharedPrograms_(programs) {
+  var map = {}
+  readSharedPrograms_().forEach(function (p) {
+    if (p && p.id) map[p.id] = p
+  })
+  ;(programs || []).forEach(function (p) {
+    if (p && p.id) map[p.id] = p
+  })
+  var out = Object.keys(map).map(function (k) {
+    return map[k]
+  })
+  var sh = ensureSheet_(SHARED_JSON)
+  sh.getRange('A1').setValue(JSON.stringify(out))
+  sh.getRange('B1').setValue(new Date().toISOString())
+}
+
+function readSharedPrograms_() {
+  var sh = ensureSheet_(SHARED_JSON)
+  var raw = String(sh.getRange('A1').getValue() || '[]')
+  try {
+    var arr = JSON.parse(raw)
+    return Array.isArray(arr) ? arr : []
+  } catch (e) {
+    return []
+  }
+}
+
+/** Человекочитаемая база протоколов */
+function writeReadableProtocols_(programs) {
+  var proto = ensureSheet_('protocols')
+  proto.clear()
+  proto.appendRow([
+    'id',
+    'name',
+    'shortName',
+    'tagline',
+    'tone',
+    'custom',
+    'days',
+    'description',
+    'updated',
+  ])
+
+  var ex = ensureSheet_('protocol_exercises')
+  ex.clear()
+  ex.appendRow([
+    'programId',
+    'programName',
+    'dayId',
+    'dayTitle',
+    'dayAccent',
+    'order',
+    'exerciseId',
+    'sets',
+    'reps',
+    'repsMax',
+    'cue',
+    'perSide',
+  ])
+
+  var now = new Date().toISOString()
+  ;(programs || []).forEach(function (p) {
+    if (!p || !p.id) return
+    proto.appendRow([
+      p.id,
+      p.name || '',
+      p.shortName || '',
+      p.tagline || '',
+      p.tone || '',
+      p.custom ? 'yes' : 'no',
+      (p.days && p.days.length) || 0,
+      p.description || '',
+      now,
+    ])
+    ;(p.days || []).forEach(function (d) {
+      ;(d.exercises || []).forEach(function (t, i) {
+        ex.appendRow([
+          p.id,
+          p.name || '',
+          d.id || '',
+          d.title || '',
+          d.accent || '',
+          i + 1,
+          t.exerciseId || '',
+          t.sets || '',
+          t.reps || '',
+          t.repsMax || '',
+          t.cue || '',
+          t.perSide ? 'yes' : '',
+        ])
+      })
+    })
+  })
+}
+
+function writeProfile_(profile, data) {
+  var sh = ensureSheet_(profile)
+  sh.getRange('A1').setValue(JSON.stringify(data))
+  sh.getRange('B1').setValue(new Date().toISOString())
+}
+
+function writeWorkoutLog_(profile, data) {
+  var sh = ensureSheet_('log_' + profile)
+  sh.clear()
+  sh.appendRow([
+    'date',
+    'workoutId',
+    'title',
+    'programId',
+    'exerciseId',
+    'set',
+    'weight',
+    'reps',
+    'completed',
+  ])
+  var workouts = (data && data.workouts) || []
+  workouts.forEach(function (w) {
+    ;(w.exercises || []).forEach(function (ex) {
+      ;(ex.sets || []).forEach(function (s, i) {
+        sh.appendRow([
+          w.date || '',
+          w.id || '',
+          w.title || '',
+          w.programId || '',
+          ex.exerciseId || '',
+          i + 1,
+          s.weight || 0,
+          s.reps || 0,
+          s.completed ? 'yes' : 'no',
+        ])
+      })
+    })
+  })
+}
+
 function readProfileRaw_(profile) {
-  var sh = sheetFor_(profile)
+  var sh = ensureSheet_(profile)
   var raw = String(sh.getRange('A1').getValue() || '{}')
   try {
     return JSON.parse(raw)
@@ -79,45 +230,6 @@ function readProfileRaw_(profile) {
   }
 }
 
-function writeProfile_(profile, data) {
-  var sh = sheetFor_(profile)
-  // в личный снимок не дублируем весь каталог — только свои правки пользователя
-  sh.getRange('A1').setValue(JSON.stringify(data))
-  sh.getRange('B1').setValue(new Date().toISOString())
-  var last = sh.getLastRow() + 1
-  if (last >= 2) {
-    sh.getRange(last, 1, last, 2).setValues([[new Date().toISOString(), 'push']])
-  }
-}
-
-function readSharedPrograms_() {
-  var sh = sheetFor_(SHARED_SHEET)
-  var raw = String(sh.getRange('A1').getValue() || '[]')
-  try {
-    var arr = JSON.parse(raw)
-    return Array.isArray(arr) ? arr : []
-  } catch (e) {
-    return []
-  }
-}
-
-function mergeSharedPrograms_(incoming) {
-  if (!incoming || !incoming.length) return
-  var map = {}
-  readSharedPrograms_().forEach(function (p) {
-    if (p && p.id) map[p.id] = p
-  })
-  incoming.forEach(function (p) {
-    if (p && p.id && p.custom) map[p.id] = p
-  })
-  var out = Object.keys(map).map(function (k) {
-    return map[k]
-  })
-  var sh = sheetFor_(SHARED_SHEET)
-  sh.getRange('A1').setValue(JSON.stringify(out))
-  sh.getRange('B1').setValue(new Date().toISOString())
-}
-
 function buildPull_(profile) {
   var data = readProfileRaw_(profile)
   var shared = readSharedPrograms_()
@@ -126,11 +238,12 @@ function buildPull_(profile) {
     if (p && p.id) byId[p.id] = p
   })
   shared.forEach(function (p) {
-    if (p && p.id && !byId[p.id]) byId[p.id] = p
+    if (p && p.id) byId[p.id] = p
   })
   data.customPrograms = Object.keys(byId).map(function (k) {
     return byId[k]
   })
+  data._catalogFromSheet = shared
   return data
 }
 
