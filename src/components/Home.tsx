@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import { useStore } from '../store'
@@ -10,14 +11,13 @@ import {
   trainingStreak,
   weekVolume,
   workoutsThisWeek,
-  workoutVolume,
 } from '../lib/stats'
+import { fetchBoard, withDefaultSheets, type BoardLift } from '../lib/sheets'
 
 export function Home() {
   const {
     data,
     setView,
-    resumeSession,
     activeProgram,
     scopedWorkouts,
     startProgramDay,
@@ -31,9 +31,27 @@ export function Home() {
   const weekCount = workoutsThisWeek(scopedWorkouts)
   const prs = recentPRs(scopedWorkouts, 45).slice(0, 4)
   const best = [...computePRs(scopedWorkouts).values()].sort((a, b) => b.e1rm - a.e1rm)[0]
-  const latest = [...scopedWorkouts]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 3)
+  const [leaders, setLeaders] = useState<BoardLift[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const cfg = withDefaultSheets(data.sheets)
+    if (!cfg.token) return
+    void fetchBoard(cfg).then((r) => {
+      if (cancelled || !r.ok) return
+      setLeaders(
+        r.lifts
+          .map((lift) => ({
+            ...lift,
+            rows: lift.rows.filter((row) => row.name && row.name !== 'Без имени' && row.e1rm > 0),
+          }))
+          .filter((lift) => lift.rows.length > 0),
+      )
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [data.sheets?.token, data.sheets?.profile])
 
   const nextDay = activeProgram
     ? nextProgramDay(activeProgram, scopedWorkouts)
@@ -154,6 +172,44 @@ export function Home() {
 
       <section className="panel">
         <div className="panel__head">
+          <h2>Рейтинг зала</h2>
+          <button type="button" className="link" onClick={() => setView('hall')}>
+            Открыть зал
+          </button>
+        </div>
+        {!leaders || leaders.length === 0 ? (
+          <p className="empty">
+            Здесь максимумы друзей.{' '}
+            <button type="button" className="link" onClick={() => setView('hall')}>
+              Смотреть рейтинг
+            </button>
+          </p>
+        ) : (
+          <ul className="pr-list">
+            {leaders.map((lift) => {
+              const top = [...lift.rows].sort((a, b) => b.e1rm - a.e1rm)[0]
+              return (
+                <li key={lift.exerciseId}>
+                  <button type="button" className="session-row" onClick={() => setView('hall')}>
+                    <div>
+                      <strong>
+                        ♛ {exerciseName(data.exercises, lift.exerciseId)}
+                      </strong>
+                      <span>
+                        {top.name} · {top.weight}×{top.reps}
+                      </span>
+                    </div>
+                    <em>{formatKg(top.e1rm, 0)}</em>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel__head">
           <h2>Недавние рекорды</h2>
           <button type="button" className="link" onClick={() => setView('records')}>
             Все рекорды
@@ -180,36 +236,6 @@ export function Home() {
         )}
       </section>
 
-      <section className="panel">
-        <div className="panel__head">
-          <h2>Последние тренировки</h2>
-          <button type="button" className="link" onClick={() => setView('history')}>
-            История
-          </button>
-        </div>
-        {!activeProgram ? (
-          <p className="empty">Выбери протокол.</p>
-        ) : latest.length === 0 ? (
-          <p className="empty">В этом протоколе пока нет тренировок.</p>
-        ) : (
-          <ul className="session-list">
-            {latest.map((w) => (
-              <li key={w.id}>
-                <button type="button" className="session-row" onClick={() => resumeSession(w)}>
-                  <div>
-                    <strong>{w.title}</strong>
-                    <span>
-                      {format(parseISO(w.date), 'EEEE, d MMMM', { locale: ru })} ·{' '}
-                      {w.exercises.length} упр.
-                    </span>
-                  </div>
-                  <em>{Math.round(workoutVolume(w))} кг</em>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   )
 }

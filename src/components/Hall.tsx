@@ -21,12 +21,6 @@ import { fetchBoard, withDefaultSheets, type BoardLift } from '../lib/sheets'
 const ORDER = ['bench', 'squat', 'leg-press', 'seated-row']
 const LANE = ['#0d7a5f', '#0b1f1a', '#5a6f67', '#243832', '#6d8f78']
 const LIME = '#c6ef2a'
-const tipStyle = {
-  background: '#0b1f1a',
-  border: 'none',
-  borderRadius: 10,
-  color: '#f2f7f4',
-}
 
 function usable(lifts: BoardLift[]): BoardLift[] {
   return lifts
@@ -44,54 +38,112 @@ function usable(lifts: BoardLift[]): BoardLift[] {
     })
 }
 
+function LiftMark({ id }: { id: string }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const }
+  return (
+    <svg className="lift-mark" viewBox="0 0 24 24" aria-hidden>
+      {id === 'squat' && <path {...common} d="M6 19l6-12 6 12M9 13h6" />}
+      {id === 'leg-press' && <path {...common} d="M5 16l7-8h7M12 8v10" />}
+      {id === 'seated-row' && <path {...common} d="M5 12h10M15 8l4 4-4 4" />}
+      {id !== 'squat' && id !== 'leg-press' && id !== 'seated-row' && (
+        <path {...common} d="M4 15h16M8 15V9M16 15V9" />
+      )}
+    </svg>
+  )
+}
+
+function BarTip({
+  active,
+  payload,
+}: {
+  active?: boolean
+  payload?: { payload: BoardLift['rows'][number] & { place: string } }[]
+}) {
+  const row = payload?.[0]?.payload
+  if (!active || !row) return null
+  return (
+    <div className="arena-tip">
+      <strong>
+        {row.place}. {row.name}
+      </strong>
+      <span>
+        {row.e1rm} кг · {row.weight}×{row.reps}
+      </span>
+    </div>
+  )
+}
+
+function LineTip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: { name?: string; value?: number }[]
+  label?: string
+}) {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="arena-tip">
+      <strong>{label}</strong>
+      {payload.map((item) => (
+        <span key={String(item.name)}>
+          {item.name}: {item.value ?? '—'} кг
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function LiftChart({
   title,
+  exerciseId,
   rows,
 }: {
   title: string
+  exerciseId: string
   rows: BoardLift['rows']
 }) {
   const leader = rows[0]
+  const ranked = rows.map((row, index) => ({
+    ...row,
+    who: index === 0 ? `♛ ${row.name}` : row.name,
+    place: String(index + 1),
+    mark: `${row.e1rm} · ${index + 1}`,
+  }))
   return (
     <section className="panel arena-board">
       <div className="panel__head">
-        <h2>{title}</h2>
+        <h2>
+          <LiftMark id={exerciseId} />
+          {title}
+        </h2>
         {leader && (
           <p className="arena-leader">
-            {leader.name} · {formatKg(leader.e1rm, 0)}
+            ♛ {leader.name} · {formatKg(leader.e1rm, 0)}
           </p>
         )}
       </div>
       <div className="chart-wrap">
         <ResponsiveContainer width="100%" height={Math.max(160, rows.length * 52)}>
-          <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 36, left: 4, bottom: 0 }}>
+          <BarChart data={ranked} layout="vertical" margin={{ top: 8, right: 56, left: 8, bottom: 0 }}>
             <CartesianGrid stroke="rgba(11,31,26,0.08)" horizontal={false} />
             <XAxis type="number" tick={{ fill: '#243832', fontSize: 12 }} axisLine={false} tickLine={false} />
             <YAxis
               type="category"
-              dataKey="name"
-              width={72}
+              dataKey="who"
+              width={96}
               tick={{ fill: '#0b1f1a', fontSize: 13, fontWeight: 700 }}
               axisLine={false}
               tickLine={false}
             />
-            <Tooltip
-              cursor={{ fill: 'rgba(184,240,0,0.16)' }}
-              contentStyle={tipStyle}
-              formatter={(value, _name, item) => {
-                const row = item?.payload as { weight?: number; reps?: number }
-                const from = row?.weight && row?.reps ? ` · ${row.weight}×${row.reps}` : ''
-                return [`${value} кг${from}`, 'Максимум']
-              }}
-            />
-            {leader && (
-              <ReferenceLine x={leader.e1rm} stroke={LIME} strokeWidth={4} />
-            )}
+            <Tooltip cursor={{ fill: 'rgba(184,240,0,0.16)' }} content={<BarTip />} />
+            {leader && <ReferenceLine x={leader.e1rm} stroke={LIME} strokeWidth={4} />}
             <Bar dataKey="e1rm" radius={[0, 8, 8, 0]} barSize={16}>
-              {rows.map((row) => (
+              {ranked.map((row) => (
                 <Cell key={row.name} fill={row.name === leader?.name ? LIME : '#0d7a5f'} />
               ))}
-              <LabelList dataKey="e1rm" position="right" fill="#0b1f1a" fontSize={12} />
+              <LabelList dataKey="mark" position="right" fill="#0b1f1a" fontSize={12} />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -178,6 +230,7 @@ export function Hall() {
             {lifts.map((lift) => (
               <LiftChart
                 key={lift.exerciseId}
+                exerciseId={lift.exerciseId}
                 title={exerciseName(data.exercises, lift.exerciseId)}
                 rows={lift.rows}
               />
@@ -214,10 +267,7 @@ export function Hall() {
                       tickLine={false}
                       width={40}
                     />
-                    <Tooltip
-                      contentStyle={tipStyle}
-                      formatter={(value, name) => [`${value ?? '—'} кг`, String(name)]}
-                    />
+                    <Tooltip content={<LineTip />} />
                     {names.map((name) => (
                       <Line
                         key={name}

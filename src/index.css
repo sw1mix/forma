@@ -91,12 +91,7 @@ button {
   box-sizing: border-box;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  background: linear-gradient(
-    180deg,
-    rgba(197, 213, 205, 0.78) 0%,
-    rgba(217, 228, 222, 0.42) 62%,
-    rgba(238, 244, 240, 0) 100%
-  );
+  background: #d9e4de;
 }
 
 .nav__brand {
@@ -264,6 +259,36 @@ button {
   color: var(--muted);
 }
 
+.arena-board h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lift-mark {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.arena-tip {
+  display: grid;
+  gap: 2px;
+  background: #0b1f1a;
+  color: #f4faf7;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.arena-tip strong,
+.arena-tip span {
+  color: #f4faf7;
+}
+
+.arena-tip span {
+  color: #d7e86a;
+}
+
 .arena-grid {
   display: grid;
   gap: 12px;
@@ -384,28 +409,19 @@ button {
 .nav__list {
   list-style: none;
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin: 0;
   padding: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: visible;
   min-width: 0;
-  flex: 1;
+  flex: 1 0 100%;
+  order: 3;
 }
 
-@media (max-width: 1040px) {
-  .nav {
-    flex-wrap: wrap;
-    row-gap: 4px;
-    background: #d9e4de;
-  }
-
-  .nav__list {
-    order: 3;
-    flex: 1 0 100%;
-    flex-wrap: wrap;
-    overflow: visible;
-  }
+.nav {
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 
 .nav__list::-webkit-scrollbar {
