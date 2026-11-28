@@ -9,7 +9,7 @@ export function Settings() {
     importFromText,
     clearAll,
     addBodyWeight,
-    setSheetsConfig,
+    chooseProfile,
     syncPushSheets,
     syncPullSheets,
     pingSheetsConn,
@@ -40,12 +40,7 @@ export function Settings() {
       setMsg('Напиши, как тебя зовут в дневнике')
       return
     }
-    setSheetsConfig({
-      webhookUrl: data.sheets?.webhookUrl ?? '',
-      profile: profile.trim(),
-      lastSyncAt: data.sheets?.lastSyncAt,
-    })
-    setMsg(`Профиль «${profile.trim()}» сохранён. Можно выгружать.`)
+    void run(() => chooseProfile(profile.trim()))
   }
 
   const download = () => {
@@ -96,7 +91,10 @@ export function Settings() {
               key={name}
               type="button"
               className={profile === name ? 'is-active' : ''}
-              onClick={() => setProfile(name)}
+              onClick={() => {
+                setProfile(name)
+                void run(() => chooseProfile(name))
+              }}
             >
               {name}
             </button>

@@ -20,6 +20,13 @@ import {
 } from './lib/programs'
 import { FORMA_SHEETS_URL } from './lib/config'
 import {
+  applyProfileSeed,
+  defaultProgramForProfile,
+  mergeWorkoutsById,
+  seedWorkoutsForProfile,
+} from './data/profileSeeds'
+import { mergeExercises } from './lib/exercises'
+import {
   fetchSharedPrograms,
   initSheetsDb,
   mergeCustomPrograms,
@@ -29,7 +36,7 @@ import {
   pushToSheets,
   withDefaultSheets,
 } from './lib/sheets'
-import { importJson, loadData, saveData, uid } from './lib/storage'
+import { importJson, loadData, normalize, saveData, uid } from './lib/storage'
 import { workoutFromProgramDay } from './lib/templateSession'
 
 interface Store {
@@ -57,6 +64,7 @@ interface Store {
   createProgram: (name: string) => Program
   updateProgramDay: (programId: string, day: ProgramDay) => void
   setSheetsConfig: (sheets: SheetsConfig | undefined) => void
+  chooseProfile: (name: string) => Promise<string>
   syncPushSheets: () => Promise<string>
   syncPullSheets: () => Promise<string>
   pingSheetsConn: () => Promise<string>
@@ -354,6 +362,68 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
+  const chooseProfile = useCallback(async (name: string) => {
+    const profile = name.trim()
+    if (!profile) return 'Напиши имя'
+    const cfg = withDefaultSheets({ webhookUrl: FORMA_SHEETS_URL, profile })
+    const programId = defaultProgramForProfile(profile)
+
+    setData((prev) => ({
+      ...prev,
+      sheets: { ...cfg, lastSyncAt: prev.sheets?.lastSyncAt },
+      activeProgramId: programId ?? prev.activeProgramId,
+    }))
+
+    await initSheetsDb(cfg)
+    const pulled = await pullFromSheets(cfg)
+    const seed = seedWorkoutsForProfile(profile)
+
+    setData((prev) => {
+      const samePerson = (prev.sheets?.profile ?? '') === profile
+      const incoming = pulled.ok ? normalize(pulled.data) : null
+      const workouts = mergeWorkoutsById(
+        seed,
+        incoming?.workouts ?? [],
+        samePerson ? prev.workouts : [],
+      )
+      const next: AppData = {
+        ...(incoming ?? prev),
+        exercises: mergeExercises(incoming?.exercises ?? prev.exercises),
+        workouts,
+        bodyWeight: incoming?.bodyWeight ?? (samePerson ? prev.bodyWeight : []),
+        jumpLogs: incoming?.jumpLogs ?? (samePerson ? prev.jumpLogs : []),
+        customPrograms: mergeCustomPrograms(
+          samePerson ? prev.customPrograms : [],
+          incoming?.customPrograms ?? [],
+        ),
+        sheets: { ...cfg, lastSyncAt: new Date().toISOString() },
+        activeProgramId:
+          incoming?.activeProgramId ||
+          programId ||
+          (samePerson ? prev.activeProgramId : undefined),
+      }
+      const seeded = applyProfileSeed(next, profile)
+      if (seed.length && (incoming?.workouts.length ?? 0) < seed.length) {
+        void pushToSheets(cfg, seeded)
+      }
+      return seeded
+    })
+
+    if (!pulled.ok) {
+      return `Профиль «${profile}» сохранён. Таблица: ${pulled.error}`
+    }
+    return seed.length || (pulled.data.workouts?.length ?? 0)
+      ? `Привет, ${profile}. История на месте.`
+      : `Привет, ${profile}. Дневник пустой — можно начинать.`
+  }, [])
+
+  useEffect(() => {
+    const profile = loadData().sheets?.profile?.trim()
+    if (profile) void chooseProfile(profile)
+    // один раз при открытии — подтянуть таблицу
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const markSynced = useCallback(() => {
     setData((prev) => ({
       ...prev,
@@ -484,6 +554,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createProgram,
       updateProgramDay,
       setSheetsConfig,
+      chooseProfile,
       syncPushSheets,
       syncPullSheets,
       pingSheetsConn,
@@ -517,6 +588,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createProgram,
       updateProgramDay,
       setSheetsConfig,
+      chooseProfile,
       syncPushSheets,
       syncPullSheets,
       pingSheetsConn,

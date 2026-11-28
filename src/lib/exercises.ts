@@ -47,6 +47,7 @@ export const DEFAULT_EXERCISES: Exercise[] = [
   // руки
   { id: 'bicep-curl', name: 'Бицепс с гантелями стоя', muscle: 'руки' },
   { id: 'cable-curl', name: 'Бицепс на блоке', muscle: 'руки' },
+  { id: 'reverse-curl', name: 'Обратные сгибания', muscle: 'руки' },
   { id: 'hammer-curl', name: 'Молотки с гантелями', muscle: 'руки' },
   { id: 'triceps-pushdown', name: 'Трицепс на блоке', muscle: 'руки' },
   { id: 'skullcrushers', name: 'Французский жим', muscle: 'руки' },

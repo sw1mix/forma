@@ -12,7 +12,8 @@ const ITEMS: { id: View; label: string }[] = [
 ]
 
 export function Nav() {
-  const { view, setView, draft, startFreeInProtocol, activeProgram } = useStore()
+  const { view, setView, draft, startFreeInProtocol, activeProgram, data } = useStore()
+  const who = data.sheets?.profile?.trim()
 
   return (
     <nav className="nav" aria-label="Основная навигация">
@@ -44,6 +45,11 @@ export function Nav() {
           )
         })}
       </ul>
+      {who && (
+        <button type="button" className="nav__who" onClick={() => setView('settings')}>
+          {who}
+        </button>
+      )}
     </nav>
   )
 }

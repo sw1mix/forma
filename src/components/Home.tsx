@@ -2,6 +2,7 @@ import { format, parseISO } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import { useStore } from '../store'
 import { formatKg } from '../lib/formulas'
+import { nextProgramDay } from '../lib/programs'
 import {
   exerciseName,
   recentPRs,
@@ -20,9 +21,11 @@ export function Home() {
     scopedWorkouts,
     startProgramDay,
     startFreeInProtocol,
-    setSheetsConfig,
+    setActiveProgram,
+    chooseProfile,
   } = useStore()
   const needsProfile = !data.sheets?.profile?.trim()
+  const who = data.sheets?.profile?.trim()
 
   const streak = trainingStreak(scopedWorkouts)
   const weekVol = weekVolume(scopedWorkouts)
@@ -32,7 +35,9 @@ export function Home() {
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 3)
 
-  const nextDay = activeProgram?.days[0]
+  const nextDay = activeProgram
+    ? nextProgramDay(activeProgram, scopedWorkouts)
+    : undefined
 
   return (
     <div className="page home">
@@ -41,8 +46,9 @@ export function Home() {
         <p className="hero__brand">FORMA</p>
         <h1 className="hero__title">Дневник силы</h1>
         <p className="hero__lead">
+          {who ? `${who}. ` : ''}
           {activeProgram
-            ? `Активный протокол: ${activeProgram.name}. Статистика и история только по нему.`
+            ? `Протокол «${activeProgram.shortName}». Цифры только по нему.`
             : 'Выбери протокол — серия, неделя и история считаются только внутри него.'}
         </p>
         <div className="hero__actions">
@@ -76,12 +82,7 @@ export function Home() {
               <button
                 key={name}
                 type="button"
-                onClick={() =>
-                  setSheetsConfig({
-                    webhookUrl: '',
-                    profile: name,
-                  })
-                }
+                onClick={() => void chooseProfile(name)}
               >
                 {name}
               </button>
@@ -128,7 +129,10 @@ export function Home() {
           <button
             type="button"
             className={`home-program home-program--jump ${data.activeProgramId === 'jump-90-100' ? 'is-on' : ''}`}
-            onClick={() => setView('programs')}
+            onClick={() => {
+              setActiveProgram('jump-90-100')
+              setView('programs')
+            }}
           >
             <strong>Прыжок 90→100+</strong>
             <span>Сила · мощность · скорость</span>
@@ -136,18 +140,24 @@ export function Home() {
           <button
             type="button"
             className={`home-program home-program--cookie ${data.activeProgramId === 'sasha-cookie' ? 'is-on' : ''}`}
-            onClick={() => setView('programs')}
+            onClick={() => {
+              setActiveProgram('sasha-cookie')
+              setView('programs')
+            }}
           >
             <strong>Саша · Cookie</strong>
-            <span>Full body + прогресс из таблицы</span>
+            <span>Full body · история из Excel</span>
           </button>
           <button
             type="button"
             className={`home-program home-program--cyber ${data.activeProgramId === 'artyom-cyber' ? 'is-on' : ''}`}
-            onClick={() => setView('programs')}
+            onClick={() => {
+              setActiveProgram('artyom-cyber')
+              setView('programs')
+            }}
           >
             <strong>Артём · Cyber</strong>
-            <span>Full body 20/20/20</span>
+            <span>Full body · жим 50 · ноги 200×11</span>
           </button>
         </div>
       </section>

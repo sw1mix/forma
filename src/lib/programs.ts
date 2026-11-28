@@ -211,6 +211,7 @@ export const PROGRAMS: Program[] = [
           ex('leg-press', 3, 12, undefined, { repsMax: 15 }),
           ex('leg-curl', 3, 12, undefined, { repsMax: 15 }),
           ex('bicep-curl', 3, 12, undefined, { repsMax: 15 }),
+          ex('reverse-curl', 3, 12, '50 кг · обратным хватом', { repsMax: 15 }),
           ex('triceps-pushdown', 3, 12, undefined, { repsMax: 15 }),
           ex('pallof', 2, 8, undefined, { repsMax: 10, perSide: true }),
         ],
@@ -230,6 +231,7 @@ export const PROGRAMS: Program[] = [
           ex('leg-press', 3, 12, undefined, { repsMax: 15 }),
           ex('leg-curl', 3, 12, undefined, { repsMax: 15 }),
           ex('hammer-curl', 2, 12, undefined, { repsMax: 15 }),
+          ex('reverse-curl', 2, 12, '50 кг · обратным хватом', { repsMax: 15 }),
           ex('dead-bug', 2, 8, undefined, { repsMax: 10, perSide: true }),
         ],
       },
@@ -246,6 +248,7 @@ export const PROGRAMS: Program[] = [
           ex('seated-row', 3, 12, undefined, { repsMax: 15 }),
           ex('lat-pulldown', 3, 10, undefined, { repsMax: 12 }),
           ex('cable-curl', 3, 12, undefined, { repsMax: 15 }),
+          ex('reverse-curl', 3, 12, '50 кг · обратным хватом', { repsMax: 15 }),
           ex('triceps-pushdown', 3, 12, undefined, { repsMax: 15 }),
           ex('pallof', 2, 8, undefined, { repsMax: 10, perSide: true }),
         ],
@@ -282,6 +285,18 @@ export function scopedWorkouts(
 ) {
   if (!programId) return []
   return workouts.filter((w) => w.programId === programId)
+}
+
+export function nextProgramDay(
+  program: Program,
+  workouts: { date: string; programDayId?: string }[],
+): ProgramDay | undefined {
+  if (program.days.length === 0) return undefined
+  const last = [...workouts].sort((a, b) => b.date.localeCompare(a.date))[0]
+  if (!last?.programDayId) return program.days[0]
+  const idx = program.days.findIndex((d) => d.id === last.programDayId)
+  if (idx < 0) return program.days[0]
+  return program.days[(idx + 1) % program.days.length]
 }
 
 export function createBlankProgram(name: string): Program {

@@ -1,10 +1,8 @@
 import type { AppData } from '../types'
-import { SASHA_PROGRESS } from '../data/sashaProgress'
 import { FORMA_SHEETS_URL } from './config'
 import { DEFAULT_EXERCISES, mergeExercises } from './exercises'
 
 const KEY = 'forma-diary-v1'
-const SEED_KEY = 'forma-sasha-seed-v1'
 
 export function createEmptyData(): AppData {
   return {
@@ -18,7 +16,7 @@ export function createEmptyData(): AppData {
   }
 }
 
-function normalize(parsed: Partial<AppData>): AppData {
+export function normalize(parsed: Partial<AppData>): AppData {
   return {
     version: 1,
     exercises: mergeExercises(
@@ -39,41 +37,15 @@ function normalize(parsed: Partial<AppData>): AppData {
   }
 }
 
-/** История Саши только с programId sasha-cookie — в других протоколах не видна */
-export function mergeSashaProgress(data: AppData): AppData {
-  const have = new Set(data.workouts.map((w) => w.id))
-  const missing = SASHA_PROGRESS.workouts.filter((w) => !have.has(w.id))
-  if (missing.length === 0) return data
-  return {
-    ...data,
-    workouts: [...missing, ...data.workouts].sort((a, b) =>
-      b.date.localeCompare(a.date),
-    ),
-  }
-}
-
 export function loadData(): AppData {
   try {
     const raw = localStorage.getItem(KEY)
-    if (!raw) {
-      const seeded = mergeSashaProgress(createEmptyData())
-      localStorage.setItem(SEED_KEY, '1')
-      return seeded
-    }
+    if (!raw) return createEmptyData()
     const parsed = JSON.parse(raw) as Partial<AppData>
-    if (!parsed || parsed.version !== 1) {
-      const seeded = mergeSashaProgress(createEmptyData())
-      localStorage.setItem(SEED_KEY, '1')
-      return seeded
-    }
-    let data = normalize(parsed)
-    if (!localStorage.getItem(SEED_KEY)) {
-      data = mergeSashaProgress(data)
-      localStorage.setItem(SEED_KEY, '1')
-    }
-    return data
+    if (!parsed || parsed.version !== 1) return createEmptyData()
+    return normalize(parsed)
   } catch {
-    return mergeSashaProgress(createEmptyData())
+    return createEmptyData()
   }
 }
 

@@ -104,6 +104,18 @@ button {
   flex-shrink: 0;
 }
 
+.nav__who {
+  margin-left: auto;
+  flex-shrink: 0;
+  border: 0;
+  background: var(--surface-strong);
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 0.85rem;
+  padding: 8px 12px;
+  border-radius: 999px;
+}
+
 .nav__list {
   list-style: none;
   display: flex;
@@ -112,6 +124,8 @@ button {
   padding: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  min-width: 0;
+  flex: 1;
 }
 
 .nav__list::-webkit-scrollbar {
