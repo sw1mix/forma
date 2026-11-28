@@ -1,10 +1,11 @@
 import type { View } from '../types'
 import { useStore } from '../store'
+import { AvatarFace } from './AvatarFace'
 
 const ITEMS: { id: View; label: string }[] = [
   { id: 'home', label: 'Главная' },
   { id: 'programs', label: 'Программы' },
-  { id: 'session', label: 'Сессия' },
+  { id: 'session', label: 'Тренировка' },
   { id: 'history', label: 'История' },
   { id: 'progress', label: 'Прогресс' },
   { id: 'records', label: 'Рекорды' },
@@ -47,6 +48,7 @@ export function Nav() {
       </ul>
       {who && (
         <button type="button" className="nav__who" onClick={() => setView('settings')}>
+          <AvatarFace src={data.sheets?.avatar} name={who} />
           {who}
         </button>
       )}

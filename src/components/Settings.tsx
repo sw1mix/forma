@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { downloadProgressXlsx } from '../lib/excelExport'
 import { exportJson } from '../lib/storage'
+import { AvatarFace } from './AvatarFace'
 
 export function Settings() {
   const {
@@ -17,6 +18,7 @@ export function Settings() {
     initSheetsDatabase,
     activeProgram,
     scopedWorkouts,
+    saveAvatar,
   } = useStore()
   const fileRef = useRef<HTMLInputElement>(null)
   const [bw, setBw] = useState('')
@@ -71,6 +73,40 @@ export function Settings() {
 
       <section className="panel">
         <h2>Аккаунт</h2>
+        <div className="avatar-row">
+          <AvatarFace large src={data.sheets?.avatar} name={data.sheets?.profile || '?'} />
+          <div>
+            <p className="muted" style={{ marginTop: 0 }}>
+              Любое фото. Сожмётся и сохранится в таблице — на рекордах его увидят свои.
+            </p>
+            <div className="settings-actions">
+              <label className="btn btn--primary">
+                Выбрать фото
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!file) return
+                    void run(() => saveAvatar(file))
+                  }}
+                />
+              </label>
+              {data.sheets?.avatar && (
+                <button
+                  type="button"
+                  className="btn btn--subtle"
+                  disabled={busy}
+                  onClick={() => void run(() => saveAvatar(null))}
+                >
+                  Убрать
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
         <p className="muted">
           Ты — <strong>{data.sheets?.profile || '—'}</strong>
           {data.sheets?.role === 'owner' ? ' · создатель' : ''}. Лист в таблице с этим именем.

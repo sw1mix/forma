@@ -12,6 +12,7 @@ export function withDefaultSheets(config?: SheetsConfig | null): SheetsConfig {
     profile: config?.profile?.trim() || '',
     token: config?.token?.trim() || '',
     role: config?.role,
+    avatar: config?.avatar || undefined,
     lastSyncAt: config?.lastSyncAt,
   }
 }
@@ -218,7 +219,7 @@ export async function pushToSheets(
 
 export async function pullFromSheets(
   config: SheetsConfig,
-): Promise<{ ok: true; data: AppData } | { ok: false; error: string }> {
+): Promise<{ ok: true; data: AppData; avatar: string } | { ok: false; error: string }> {
   const cfg = withDefaultSheets(config)
   const bad = assertConfig(cfg)
   if (bad) return { ok: false, error: bad }
@@ -230,7 +231,90 @@ export async function pullFromSheets(
     if (!json.ok || !json.data) {
       return { ok: false, error: String(json.error ?? 'Нет данных') }
     }
-    return { ok: true, data: json.data as AppData }
+    return { ok: true, data: json.data as AppData, avatar: String(json.avatar ?? '') }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Сеть' }
+  }
+}
+
+const AVATAR_CHUNK = 5000
+
+export async function pushAvatar(
+  config: SheetsConfig,
+  dataUrl: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const cfg = withDefaultSheets(config)
+  const bad = assertConfig(cfg)
+  if (bad) return { ok: false, error: bad }
+  const clear = !dataUrl
+  if (!clear && !dataUrl.startsWith('data:image/')) {
+    return { ok: false, error: 'Это не картинка' }
+  }
+  const parts = clear ? 1 : Math.max(1, Math.ceil(dataUrl.length / AVATAR_CHUNK))
+  try {
+    for (let i = 0; i < parts; i++) {
+      const url = withAuth(new URL(cfg.webhookUrl), cfg)
+      url.searchParams.set('action', 'avatar')
+      if (clear) {
+        url.searchParams.set('clear', '1')
+      } else {
+        url.searchParams.set('part', String(i))
+        url.searchParams.set('parts', String(parts))
+        url.searchParams.set('b64', dataUrl.slice(i * AVATAR_CHUNK, (i + 1) * AVATAR_CHUNK))
+      }
+      const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
+      const json = await readJson(res)
+      const last = i === parts - 1
+      if (json.ok !== true || (last && json.stored !== true)) {
+        return {
+          ok: false,
+          error: String(json.error ?? 'Таблица не сохранила фото. Обнови скрипт и нажми «Новая версия».'),
+        }
+      }
+    }
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Сеть' }
+  }
+}
+
+export interface BoardPerson {
+  name: string
+  me?: boolean
+  avatar?: string
+  workouts: number
+  lastDate?: string
+  bestExerciseId?: string
+  bestE1rm?: number
+  bestWeight?: number
+  bestReps?: number
+}
+
+export interface BoardLift {
+  exerciseId: string
+  rows: { name: string; me?: boolean; e1rm: number; weight: number; reps: number }[]
+}
+
+export async function fetchBoard(
+  config: SheetsConfig,
+): Promise<{ ok: true; people: BoardPerson[]; lifts: BoardLift[] } | { ok: false; error: string }> {
+  const cfg = withDefaultSheets(config)
+  const bad = assertConfig(cfg)
+  if (bad) return { ok: false, error: bad }
+  try {
+    const url = withAuth(new URL(cfg.webhookUrl), cfg)
+    url.searchParams.set('action', 'board')
+    const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
+    const json = await readJson(res)
+    if (json.ok === false) return { ok: false, error: String(json.error ?? 'Нет лидеров') }
+    if (!Array.isArray(json.people)) {
+      return { ok: false, error: 'Лидеры появятся после новой версии скрипта' }
+    }
+    return {
+      ok: true,
+      people: json.people as BoardPerson[],
+      lifts: Array.isArray(json.lifts) ? (json.lifts as BoardLift[]) : [],
+    }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Сеть' }
   }

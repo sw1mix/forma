@@ -123,7 +123,7 @@ export function Session() {
       </header>
 
       <p className="session-volume">
-        Тоннаж сессии: <strong>{Math.round(totalVolume)} кг</strong>
+        Тоннаж тренировки: <strong>{Math.round(totalVolume)} кг</strong>
       </p>
 
       {draft.notes && <p className="session-note">{draft.notes}</p>}

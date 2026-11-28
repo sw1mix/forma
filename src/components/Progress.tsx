@@ -46,7 +46,7 @@ export function Progress() {
           <h1>Прогресс</h1>
           {activeProgram && (
             <p className="muted" style={{ margin: '4px 0 0' }}>
-              Протокол «{activeProgram.shortName}» · 1ПМ = среднее Эпли + Бржицки
+              Протокол «{activeProgram.shortName}». Максимум — среднее формул Эпли и Бржицки, это фамилии авторов.
             </p>
           )}
         </div>

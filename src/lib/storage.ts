@@ -34,6 +34,11 @@ export function normalize(parsed: Partial<AppData>): AppData {
       profile: parsed.sheets?.profile?.trim() || '',
       token: parsed.sheets?.token?.trim() || '',
       role: parsed.sheets?.role === 'owner' ? 'owner' : parsed.sheets?.role === 'member' ? 'member' : undefined,
+      avatar:
+        typeof parsed.sheets?.avatar === 'string' &&
+        parsed.sheets.avatar.startsWith('data:image/')
+          ? parsed.sheets.avatar
+          : undefined,
       lastSyncAt: parsed.sheets?.lastSyncAt,
     },
   }

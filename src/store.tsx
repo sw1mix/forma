@@ -34,10 +34,12 @@ import {
   inviteFriend as inviteFriendRemote,
   pingSheets,
   pullFromSheets,
+  pushAvatar,
   pushSharedCatalog,
   pushToSheets,
   withDefaultSheets,
 } from './lib/sheets'
+import { fileToAvatar } from './lib/avatar'
 import { createEmptyData, importJson, loadData, normalize, saveData, uid } from './lib/storage'
 import { workoutFromProgramDay } from './lib/templateSession'
 
@@ -78,6 +80,7 @@ interface Store {
   replaceData: (data: AppData) => void
   clearAll: () => void
   importFromText: (text: string) => void
+  saveAvatar: (file: File | null) => Promise<string>
 }
 
 const StoreContext = createContext<Store | null>(null)
@@ -364,6 +367,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         profile: sheets?.profile?.trim() || '',
         token: sheets?.token?.trim() || prev.sheets?.token || '',
         role: sheets?.role ?? prev.sheets?.role,
+        avatar: sheets?.avatar ?? prev.sheets?.avatar,
         lastSyncAt: sheets?.lastSyncAt ?? prev.sheets?.lastSyncAt,
       },
     }))
@@ -384,7 +388,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     setData((prev) => ({
       ...prev,
-      sheets: { ...cfg, lastSyncAt: prev.sheets?.lastSyncAt },
+      sheets: {
+        ...cfg,
+        avatar: prev.sheets?.profile === profile ? prev.sheets?.avatar : undefined,
+        lastSyncAt: prev.sheets?.lastSyncAt,
+      },
       activeProgramId: programId ?? prev.activeProgramId,
     }))
 
@@ -411,7 +419,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           samePerson ? prev.customPrograms : [],
           incoming?.customPrograms ?? [],
         ),
-        sheets: { ...cfg, lastSyncAt: new Date().toISOString() },
+        sheets: {
+          ...cfg,
+          avatar: (pulled.ok && pulled.avatar) || (samePerson ? prev.sheets?.avatar : undefined),
+          lastSyncAt: new Date().toISOString(),
+        },
         activeProgramId:
           incoming?.activeProgramId ||
           programId ||
@@ -502,7 +514,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!r.ok) return 'Ошибка: ' + r.error
     setData({
       ...r.data,
-      sheets: { ...cfg, lastSyncAt: new Date().toISOString() },
+      sheets: {
+        ...cfg,
+        avatar: r.avatar || cfg.avatar,
+        lastSyncAt: new Date().toISOString(),
+      },
       customPrograms: mergeCustomPrograms(
         data.customPrograms,
         r.data.customPrograms ?? [],
@@ -581,6 +597,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setData(importJson(text))
   }, [])
 
+  const saveAvatar = useCallback(async (file: File | null) => {
+    const cfg = withDefaultSheets(data.sheets)
+    if (!cfg.token) return 'Сначала войди по коду'
+    let dataUrl = ''
+    if (file) {
+      try {
+        dataUrl = await fileToAvatar(file)
+      } catch (e) {
+        return e instanceof Error ? e.message : 'Не вышло прочитать фото'
+      }
+    }
+    const r = await pushAvatar(cfg, dataUrl)
+    if (!r.ok) return 'Не вышло: ' + r.error
+    setData((prev) => ({
+      ...prev,
+      sheets: prev.sheets ? { ...prev.sheets, avatar: dataUrl || undefined } : prev.sheets,
+    }))
+    return file ? 'Фото в таблице' : 'Фото убрано'
+  }, [data.sheets])
+
   const value = useMemo(
     () => ({
       data,
@@ -619,6 +655,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       replaceData,
       clearAll,
       importFromText,
+      saveAvatar,
     }),
     [
       data,
@@ -656,6 +693,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       replaceData,
       clearAll,
       importFromText,
+      saveAvatar,
     ],
   )
 

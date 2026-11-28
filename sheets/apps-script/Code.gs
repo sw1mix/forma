@@ -5,6 +5,8 @@
  * Листы: protocols, protocol_exercises, log_<профиль>, <профиль>
  * GET ?action=init — создать базу с Сашей/Артёмом/Прыжком
  * GET ?action=ping — проверка связи
+ * GET ?action=board — лидеры зала (нужен token)
+ * GET ?action=avatar — фото профиля, data-url кусками (нужен token)
  */
 
 var BUILTIN_PROGRAMS = [{"id":"jump-90-100","name":"Прыжок 90 → 100+","shortName":"Прыжок","tagline":"7 недель · 3 дня · сила → мощность","description":"Сначала сила, потом мощность и скорость. Прыжки — всегда до тяжёлых приседов. Цель: вертикаль 100+ см.","tone":"jump","rules":["RPE 7–8, до отказа не идём","Боль в колене/пояснице >2/10 — без прыжков: вело + медбол","Присед/тяга: +2.5–5 кг в неделю только с чистой техникой","Сон 8+, белок 180–200 г, вода 2.5–3 л","Замер 1× в неделю на свежих ногах: с места и с разбега"],"progression":["Нед. 1–2 сила: присед 4×5 (75%), прыжки 80–85%, фронт 3×3 (65%)","Нед. 3–4 сила+мощность: присед 4×4 (80–82%), прыжки 85–90%, фронт 70%","Нед. 5–6 мощность: присед 3×3 (85%), прыжки max / меньше объём","Нед. 7 разгрузка: объём −40%, средняя интенсивность"],"days":[{"id":"jump-d1","title":"День 1 — Сила","accent":"Сила","duration":"60–75 мин","note":"Разминка 10–15 мин: лёгкий бег, суставы, махи, ягодичный мост. Заминка: растяжка 5–10 мин.","exercises":[{"exerciseId":"squat","sets":4,"reps":5,"cue":"75–80% 1ПМ · RPE 7–8 · отдых 3 мин"},{"exerciseId":"rdl","sets":4,"reps":6,"cue":"70–75% · RPE 7 · отдых 2–3 мин"},{"exerciseId":"bulgarian-split","sets":3,"reps":8,"cue":"RPE 7 · отдых 2 мин","perSide":true},{"exerciseId":"leg-press","sets":3,"reps":10,"cue":"средний вес · отдых 2 мин","repsMax":12},{"exerciseId":"calf-raise","sets":4,"reps":12,"cue":"взрыв вверх · отдых 1–2 мин","repsMax":15},{"exerciseId":"plank","sets":3,"reps":45,"cue":"45–60 сек","seconds":true,"repsMax":60}]},{"id":"jump-d2","title":"День 2 — Мощность / скорость","accent":"Мощность","duration":"50–60 мин","note":"Разминка 10–15 мин. Альтернатива вело: high knees. Альтернатива толчку: hang high pull.","exercises":[{"exerciseId":"standing-vj","sets":4,"reps":3,"cue":"80–90% от макс · в поле кг пиши см · отдых 2–3 мин"},{"exerciseId":"approach-jump","sets":5,"reps":3,"cue":"волейбольный разбег · 80–90% · отдых 2–3 мин"},{"exerciseId":"squat-jump","sets":3,"reps":5,"cue":"свой вес · взрывно · отдых 2 мин"},{"exerciseId":"bike-sprint","sets":5,"reps":10,"cue":"10 сек max cadence · отдых 60–90 сек","seconds":true},{"exerciseId":"push-press","sets":3,"reps":3,"cue":"50–60% от жима · скорость · отдых 2 мин","repsMax":5},{"exerciseId":"medball-toss","sets":3,"reps":5,"cue":"или взрывные отжимания · взрывно"}]},{"id":"jump-d3","title":"День 3 — Скорость / техника","accent":"Скорость","duration":"60–70 мин","note":"Прыжки первыми. Заминка: растяжка 5–10 мин.","exercises":[{"exerciseId":"approach-jump","sets":4,"reps":3,"cue":"85–90% от макс · отдых 2–3 мин"},{"exerciseId":"box-jump","sets":4,"reps":3,"cue":"тумба 60–75 см · в поле кг можно писать высоту тумбы"},{"exerciseId":"front-squat","sets":3,"reps":3,"cue":"65–70% · НА СКОРОСТЬ · RPE 6–7 · отдых 2–3 мин"},{"exerciseId":"leg-curl","sets":3,"reps":12,"cue":"средний вес · отдых 1–2 мин"},{"exerciseId":"lat-pulldown","sets":3,"reps":8,"cue":"RPE 7 · отдых 2 мин","repsMax":10},{"exerciseId":"hanging-leg-raise","sets":3,"reps":10,"cue":"отдых 1 мин"}]}]},{"id":"sasha-cookie","name":"Саша · Cookie Protocol","shortName":"Саша","tagline":"Full body × 3 · вместе с Артёмом","description":"Та же пекарня, другая начинка: румынская вместо сгибаний ног, в день ног — присед со штангой вместо жима ногами.","tone":"cookie","rules":["3 дня full body: грудь / спина / ноги","Отличия от Артёма: RDL вместо leg curl; Д3 — присед вместо жима ногами","Веса подбирай сам и прогрессируй от недели к неделе"],"days":[{"id":"sasha-d1","title":"День 1 — Full body","accent":"Грудь","duration":"~75 мин","exercises":[{"exerciseId":"bench","sets":4,"reps":8,"repsMax":10},{"exerciseId":"chest-press-machine","sets":4,"reps":10,"repsMax":12},{"exerciseId":"lat-pulldown-neutral","sets":3,"reps":10,"repsMax":12},{"exerciseId":"seated-row","sets":3,"reps":12,"repsMax":15},{"exerciseId":"leg-press","sets":3,"reps":12,"repsMax":15},{"exerciseId":"rdl","sets":3,"reps":8,"cue":"вместо сгибаний ног у Артёма","repsMax":10},{"exerciseId":"bicep-curl","sets":3,"reps":12,"repsMax":15},{"exerciseId":"triceps-pushdown","sets":3,"reps":12,"repsMax":15},{"exerciseId":"pallof","sets":2,"reps":8,"repsMax":10,"perSide":true}]},{"id":"sasha-d2","title":"День 2 — Full body","accent":"Спина","duration":"~75 мин","exercises":[{"exerciseId":"lat-pulldown","sets":3,"reps":10,"repsMax":12},{"exerciseId":"seated-row","sets":3,"reps":10,"repsMax":12},{"exerciseId":"db-row","sets":2,"reps":10,"cue":"с опорой","repsMax":12,"perSide":true},{"exerciseId":"chest-press-machine","sets":3,"reps":10,"repsMax":12},{"exerciseId":"pec-deck","sets":3,"reps":12,"repsMax":15},{"exerciseId":"lateral-raise-seated","sets":2,"reps":12,"repsMax":15},{"exerciseId":"leg-press","sets":3,"reps":12,"repsMax":15},{"exerciseId":"rdl","sets":3,"reps":8,"cue":"вместо сгибаний ног у Артёма","repsMax":10},{"exerciseId":"hammer-curl","sets":2,"reps":12,"repsMax":15},{"exerciseId":"dead-bug","sets":2,"reps":8,"repsMax":10,"perSide":true}]},{"id":"sasha-d3","title":"День 3 — Full body","accent":"Ноги","duration":"~80 мин","exercises":[{"exerciseId":"squat","sets":5,"reps":6,"cue":"вместо жима ногами у Артёма","repsMax":8},{"exerciseId":"rdl","sets":3,"reps":8,"cue":"вместо сгибаний ног у Артёма","repsMax":10},{"exerciseId":"bench","sets":3,"reps":8,"repsMax":10},{"exerciseId":"pec-deck","sets":3,"reps":12,"repsMax":15},{"exerciseId":"seated-row","sets":3,"reps":12,"repsMax":15},{"exerciseId":"lat-pulldown","sets":3,"reps":10,"repsMax":12},{"exerciseId":"cable-curl","sets":3,"reps":12,"repsMax":15},{"exerciseId":"triceps-pushdown","sets":3,"reps":12,"repsMax":15},{"exerciseId":"pallof","sets":2,"reps":8,"repsMax":10,"perSide":true}]}]},{"id":"artyom-cyber","name":"Артём · Cyber Full Body","shortName":"Артём","tagline":"3× full body · 20/20/20 по крупным","description":"Баланс объёма: грудь / спина / ноги по ~20 подходов в неделю. Классический full body с сгибаниями ног и жимом ногами в день ног.","tone":"cyber","rules":["Недельный объём крупных: грудь 20 · спина 20 · ноги 20","Бицепс ~8, трицепс ~6, кор ~6 подходов / неделя","Д1 акцент грудь, Д2 спина, Д3 ноги"],"days":[{"id":"artyom-d1","title":"День 1 — Full body","accent":"Грудь","duration":"~75 мин","exercises":[{"exerciseId":"bench","sets":4,"reps":8,"repsMax":10},{"exerciseId":"chest-press-machine","sets":4,"reps":10,"repsMax":12},{"exerciseId":"lat-pulldown-neutral","sets":3,"reps":10,"repsMax":12},{"exerciseId":"seated-row","sets":3,"reps":12,"repsMax":15},{"exerciseId":"leg-press","sets":3,"reps":12,"repsMax":15},{"exerciseId":"leg-curl","sets":3,"reps":12,"repsMax":15},{"exerciseId":"bicep-curl","sets":3,"reps":12,"repsMax":15},{"exerciseId":"reverse-curl","sets":3,"reps":12,"cue":"50 кг · обратным хватом","repsMax":15},{"exerciseId":"triceps-pushdown","sets":3,"reps":12,"repsMax":15},{"exerciseId":"pallof","sets":2,"reps":8,"repsMax":10,"perSide":true}]},{"id":"artyom-d2","title":"День 2 — Full body","accent":"Спина","duration":"~75 мин","exercises":[{"exerciseId":"lat-pulldown","sets":3,"reps":10,"repsMax":12},{"exerciseId":"seated-row","sets":3,"reps":10,"repsMax":12},{"exerciseId":"db-row","sets":2,"reps":10,"repsMax":12,"perSide":true},{"exerciseId":"chest-press-machine","sets":3,"reps":10,"repsMax":12},{"exerciseId":"pec-deck","sets":3,"reps":12,"repsMax":15},{"exerciseId":"lateral-raise-seated","sets":2,"reps":12,"repsMax":15},{"exerciseId":"leg-press","sets":3,"reps":12,"repsMax":15},{"exerciseId":"leg-curl","sets":3,"reps":12,"repsMax":15},{"exerciseId":"hammer-curl","sets":2,"reps":12,"repsMax":15},{"exerciseId":"reverse-curl","sets":2,"reps":12,"cue":"50 кг · обратным хватом","repsMax":15},{"exerciseId":"dead-bug","sets":2,"reps":8,"repsMax":10,"perSide":true}]},{"id":"artyom-d3","title":"День 3 — Full body","accent":"Ноги","duration":"~75 мин","exercises":[{"exerciseId":"leg-press","sets":5,"reps":12,"repsMax":15},{"exerciseId":"leg-curl","sets":3,"reps":12,"repsMax":15},{"exerciseId":"bench","sets":3,"reps":8,"repsMax":10},{"exerciseId":"pec-deck","sets":3,"reps":12,"repsMax":15},{"exerciseId":"seated-row","sets":3,"reps":12,"repsMax":15},{"exerciseId":"lat-pulldown","sets":3,"reps":10,"repsMax":12},{"exerciseId":"cable-curl","sets":3,"reps":12,"repsMax":15},{"exerciseId":"reverse-curl","sets":3,"reps":12,"cue":"50 кг · обратным хватом","repsMax":15},{"exerciseId":"triceps-pushdown","sets":3,"reps":12,"repsMax":15},{"exerciseId":"pallof","sets":2,"reps":8,"repsMax":10,"perSide":true}]}]}];
@@ -47,13 +49,15 @@ function doGet(e) {
     }
     var tokenA = randomToken_();
     writeUserToken_(userA.row, tokenA);
-    seedProfileIfEmpty_(userA.sheet, PROFILE_SEEDS[userA.name]);
+    userA.token = tokenA;
+    seedForUser_(userA);
     return json_({
       ok: true,
       token: tokenA,
       name: userA.name,
       sheet: userA.sheet,
       role: userA.role || 'member',
+      avatar: userA.avatar || '',
     });
   }
   if (action === 'whoami') {
@@ -187,10 +191,48 @@ function doGet(e) {
     var userR = userFromRequest_(e);
     if (!userR) return json_({ ok: false, error: 'Войди по коду' });
     ensureBuiltins_();
-    seedProfileIfEmpty_(userR.sheet, PROFILE_SEEDS[userR.name]);
-    return json_({ ok: true, data: buildPull_(userR.sheet) });
+    seedForUser_(userR);
+    return json_({ ok: true, data: buildPull_(userR.sheet), avatar: userR.avatar || '' });
   }
-  return json_({ ok: true, message: 'FORMA DB', actions: ['ping','auth','invite','init','catalog','pull'] });
+  if (action === 'avatar') {
+    var userAv = userFromRequest_(e);
+    if (!userAv) return json_({ ok: false, error: 'Войди по коду' });
+    if (String(e.parameter.clear || '') === '1') {
+      writeUserAvatar_(userAv.row, '');
+      return json_({ ok: true, stored: true });
+    }
+    var part = Number(e.parameter.part || 0);
+    var parts = Number(e.parameter.parts || 1);
+    var chunk = String(e.parameter.b64 || '');
+    if (!(parts >= 1 && parts <= 12) || part < 0 || part >= parts || !chunk || chunk.length > 8000) {
+      return json_({ ok: false, error: 'Кривой кусок фото' });
+    }
+    if (parts === 1) {
+      var one = cleanAvatar_(chunk);
+      if (!one) return json_({ ok: false, error: 'Нужна картинка jpeg или png' });
+      writeUserAvatar_(userAv.row, one);
+      return json_({ ok: true, stored: true });
+    }
+    var cache = CacheService.getScriptCache();
+    cache.put('av' + userAv.row + '_' + part, chunk, 600);
+    if (part + 1 < parts) return json_({ ok: true, part: part });
+    var full = '';
+    for (var pi = 0; pi < parts; pi++) {
+      var piece = cache.get('av' + userAv.row + '_' + pi);
+      if (!piece) return json_({ ok: false, error: 'Кусок фото потерялся, выбери его ещё раз' });
+      full += piece;
+    }
+    var photo = cleanAvatar_(full);
+    if (!photo) return json_({ ok: false, error: 'Нужна картинка jpeg или png' });
+    writeUserAvatar_(userAv.row, photo);
+    return json_({ ok: true, stored: true });
+  }
+  if (action === 'board') {
+    var userB = userFromRequest_(e);
+    if (!userB) return json_({ ok: false, error: 'Войди по коду' });
+    return json_(buildBoard_(userB));
+  }
+  return json_({ ok: true, message: 'FORMA DB', actions: ['ping','auth','invite','init','catalog','pull','board','avatar'] });
 }
 
 function doPost(e) {
@@ -273,7 +315,7 @@ function sanitize_(name) {
   return String(name).trim().slice(0, 80).replace(/[\\\/\?\*\[\]]/g, '_');
 }
 
-var USER_HEADERS = ['code', 'name', 'sheet', 'token', 'role', 'created'];
+var USER_HEADERS = ['code', 'name', 'sheet', 'token', 'role', 'created', 'avatar'];
 
 function normalizeCode_(raw) {
   return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
@@ -296,6 +338,8 @@ function ensureUsersSheet_() {
   var head = String(sh.getRange('A1').getValue() || '');
   if (head !== 'code') {
     sh.getRange(1, 1, 1, USER_HEADERS.length).setValues([USER_HEADERS]);
+  } else if (String(sh.getRange(1, 7).getValue() || '') !== 'avatar') {
+    sh.getRange(1, 7).setValue('avatar');
   }
   return sh;
 }
@@ -319,6 +363,7 @@ function readUsers_() {
       token: String(row[3] || '').trim(),
       role: String(row[4] || 'member'),
       created: String(row[5] || ''),
+      avatar: cleanAvatar_(row[6]),
     });
   }
   return out;
@@ -339,6 +384,27 @@ function writeUserName_(row, name) {
 
 function writeUserSheet_(row, sheet) {
   ensureUsersSheet_().getRange(row, 3).setValue(sheet);
+}
+
+function writeUserAvatar_(row, value) {
+  ensureUsersSheet_().getRange(row, 7).setValue(value || '');
+}
+
+function cleanAvatar_(raw) {
+  var s = String(raw || '');
+  if (s.indexOf('data:image/jpeg;base64,') !== 0 && s.indexOf('data:image/png;base64,') !== 0) return '';
+  if (s.length > 50000) return '';
+  return s;
+}
+
+function seedForUser_(user) {
+  if (!user || !user.sheet) return;
+  var key = '';
+  if (user.code === 'PE4EN1K0') key = 'Саша';
+  else if (user.code === 'HOGRIDER') key = 'Артём';
+  else if (user.name && PROFILE_SEEDS[user.name]) key = user.name;
+  if (!key || !PROFILE_SEEDS[key]) return;
+  seedProfileIfEmpty_(user.sheet, PROFILE_SEEDS[key]);
 }
 
 var FRIEND_ACCOUNTS = [
@@ -584,6 +650,122 @@ function seedProfileIfEmpty_(profile, seed) {
   });
   writeWorkoutLog_(profile, { workouts: seed.workouts });
   return true;
+}
+
+var SKIP_1RM_ = {
+  'standing-vj': 1,
+  'approach-jump': 1,
+  'squat-jump': 1,
+  'box-jump': 1,
+  'bike-sprint': 1,
+  'high-knees': 1,
+  'plank': 1,
+};
+
+var LIFT_IDS_ = { bench: 1, squat: 1, 'leg-press': 1, 'seated-row': 1 };
+
+function epley_(w, r) {
+  if (w <= 0 || r <= 0) return 0;
+  if (r === 1) return w;
+  return w * (1 + r / 30);
+}
+
+function brzycki_(w, r) {
+  if (w <= 0 || r <= 0) return 0;
+  if (r === 1) return w;
+  if (r >= 37) return epley_(w, r);
+  return w * (36 / (37 - r));
+}
+
+function e1rm_(w, r) {
+  if (r > 12) return epley_(w, r);
+  return (epley_(w, r) + brzycki_(w, r)) / 2;
+}
+
+function readProfileIfExists_(profile) {
+  if (!profile) return { workouts: [] };
+  var sh = SpreadsheetApp.getActive().getSheetByName(profile);
+  if (!sh) return { workouts: [] };
+  var raw = String(sh.getRange('A1').getValue() || '{}');
+  try {
+    var data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.workouts)) return { workouts: [] };
+    return data;
+  } catch (e) {
+    return { workouts: [] };
+  }
+}
+
+function profileBoardStats_(data) {
+  var workouts = (data && data.workouts) || [];
+  var last = '';
+  var best = null;
+  var byEx = {};
+  workouts.forEach(function (w) {
+    if (w && w.date && String(w.date) > last) last = String(w.date);
+    (w.exercises || []).forEach(function (ex) {
+      if (!ex || !ex.exerciseId || SKIP_1RM_[ex.exerciseId]) return;
+      (ex.sets || []).forEach(function (s) {
+        if (!s || !s.completed || !(Number(s.reps) > 0) || !(Number(s.weight) > 0)) return;
+        var e = e1rm_(Number(s.weight), Number(s.reps));
+        if (!e) return;
+        var row = {
+          exerciseId: ex.exerciseId,
+          e1rm: Math.round(e),
+          weight: Number(s.weight),
+          reps: Number(s.reps),
+        };
+        var cur = byEx[ex.exerciseId];
+        if (!cur || row.e1rm > cur.e1rm) byEx[ex.exerciseId] = row;
+        if (!best || row.e1rm > best.e1rm) best = row;
+      });
+    });
+  });
+  return { count: workouts.length, last: last, best: best, byEx: byEx };
+}
+
+function buildBoard_(me) {
+  var people = [];
+  var liftMap = {};
+  readUsers_().forEach(function (u) {
+    if (!u.sheet) return;
+    var stats = profileBoardStats_(readProfileIfExists_(u.sheet));
+    var label = u.name || 'Без имени';
+    var mine = !!(me && u.row === me.row);
+    people.push({
+      name: label,
+      me: mine,
+      avatar: u.avatar || '',
+      workouts: stats.count,
+      lastDate: stats.last,
+      bestExerciseId: stats.best ? stats.best.exerciseId : '',
+      bestE1rm: stats.best ? stats.best.e1rm : 0,
+      bestWeight: stats.best ? stats.best.weight : 0,
+      bestReps: stats.best ? stats.best.reps : 0,
+    });
+    Object.keys(stats.byEx).forEach(function (id) {
+      if (!LIFT_IDS_[id]) return;
+      if (!liftMap[id]) liftMap[id] = [];
+      var row = stats.byEx[id];
+      liftMap[id].push({
+        name: label,
+        me: mine,
+        e1rm: row.e1rm,
+        weight: row.weight,
+        reps: row.reps,
+      });
+    });
+  });
+  people.sort(function (a, b) {
+    if (b.workouts !== a.workouts) return b.workouts - a.workouts;
+    return (b.bestE1rm || 0) - (a.bestE1rm || 0);
+  });
+  var lifts = [];
+  ['bench', 'squat', 'leg-press', 'seated-row'].forEach(function (id) {
+    var rows = (liftMap[id] || []).sort(function (a, b) { return b.e1rm - a.e1rm; });
+    if (rows.length) lifts.push({ exerciseId: id, rows: rows });
+  });
+  return { ok: true, people: people, lifts: lifts };
 }
 
 function json_(obj) {

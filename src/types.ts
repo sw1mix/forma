@@ -56,6 +56,8 @@ export interface SheetsConfig {
   /** Сессия после входа по коду */
   token?: string
   role?: 'owner' | 'member'
+  /** data-url фото, лежит в таблице колонкой avatar */
+  avatar?: string
   lastSyncAt?: string
 }
 
