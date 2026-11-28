@@ -1,5 +1,6 @@
 import type { AppData, SheetsConfig, Workout } from '../types'
 import { FORMA_SHEETS_URL } from './config'
+import { DEFAULT_EXERCISES } from './exercises'
 import { PROGRAMS, type Program } from './programs'
 
 /** Лимит GET+b64: браузеры/прокси режут длинный URL. Держим запас. */
@@ -293,6 +294,18 @@ export interface BoardPerson {
 export interface BoardLift {
   exerciseId: string
   rows: { name: string; me?: boolean; e1rm: number; weight: number; reps: number }[]
+}
+
+const FEATURED_LIFTS = ['bench', 'squat', 'leg-press', 'seated-row']
+
+export function sortBoardLifts<T extends { exerciseId: string }>(lifts: T[]): T[] {
+  const rank = (id: string) => {
+    const featured = FEATURED_LIFTS.indexOf(id)
+    if (featured >= 0) return featured
+    const catalog = DEFAULT_EXERCISES.findIndex((item) => item.id === id)
+    return 100 + (catalog === -1 ? 400 : catalog)
+  }
+  return [...lifts].sort((a, b) => rank(a.exerciseId) - rank(b.exerciseId))
 }
 
 export async function fetchBoard(

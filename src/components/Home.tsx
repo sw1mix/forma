@@ -12,7 +12,8 @@ import {
   weekVolume,
   workoutsThisWeek,
 } from '../lib/stats'
-import { fetchBoard, withDefaultSheets, type BoardLift } from '../lib/sheets'
+import { fetchBoard, sortBoardLifts, withDefaultSheets, type BoardLift } from '../lib/sheets'
+import { Crown } from './Crown'
 
 export function Home() {
   const {
@@ -40,12 +41,14 @@ export function Home() {
     void fetchBoard(cfg).then((r) => {
       if (cancelled || !r.ok) return
       setLeaders(
-        r.lifts
-          .map((lift) => ({
-            ...lift,
-            rows: lift.rows.filter((row) => row.name && row.name !== 'Без имени' && row.e1rm > 0),
-          }))
-          .filter((lift) => lift.rows.length > 0),
+        sortBoardLifts(
+          r.lifts
+            .map((lift) => ({
+              ...lift,
+              rows: lift.rows.filter((row) => row.name && row.name !== 'Без имени' && row.e1rm > 0),
+            }))
+            .filter((lift) => lift.rows.length > 0),
+        ),
       )
     })
     return () => {
@@ -170,71 +173,80 @@ export function Home() {
         </button>
       )}
 
-      <section className="panel">
-        <div className="panel__head">
-          <h2>Рейтинг зала</h2>
-          <button type="button" className="link" onClick={() => setView('hall')}>
-            Открыть зал
-          </button>
-        </div>
-        {!leaders || leaders.length === 0 ? (
-          <p className="empty">
-            Здесь максимумы друзей.{' '}
-            <button type="button" className="link" onClick={() => setView('hall')}>
-              Смотреть рейтинг
+      <div className="home-spotlights">
+        <section className="spotlight spotlight--hall">
+          <div className="spotlight__head">
+            <div>
+              <p>Рейтинг зала</p>
+              <h2>Кто выше</h2>
+            </div>
+            <button type="button" className="spotlight__go" onClick={() => setView('hall')}>
+              В зал
             </button>
-          </p>
-        ) : (
-          <ul className="pr-list">
-            {leaders.map((lift) => {
-              const top = [...lift.rows].sort((a, b) => b.e1rm - a.e1rm)[0]
-              return (
-                <li key={lift.exerciseId}>
-                  <button type="button" className="session-row" onClick={() => setView('hall')}>
-                    <div>
-                      <strong>
-                        ♛ {exerciseName(data.exercises, lift.exerciseId)}
-                      </strong>
+          </div>
+          {!leaders || leaders.length === 0 ? (
+            <p className="spotlight__empty">
+              Максимумы друзей появятся здесь.{' '}
+              <button type="button" className="spotlight__go" onClick={() => setView('hall')}>
+                Открыть зал
+              </button>
+            </p>
+          ) : (
+            <ul className="spotlight__list">
+              {leaders.map((lift) => {
+                const top = [...lift.rows].sort((a, b) => b.e1rm - a.e1rm)[0]
+                return (
+                  <li key={lift.exerciseId}>
+                    <button type="button" className="spotlight-row" onClick={() => setView('hall')}>
+                      <Crown />
                       <span>
-                        {top.name} · {top.weight}×{top.reps}
+                        <strong>{exerciseName(data.exercises, lift.exerciseId)}</strong>
+                        <small>
+                          {top.name} · {top.weight}×{top.reps}
+                        </small>
                       </span>
-                    </div>
-                    <em>{formatKg(top.e1rm, 0)}</em>
+                      <em>{formatKg(top.e1rm, 0)}</em>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="spotlight spotlight--mine">
+          <div className="spotlight__head">
+            <div>
+              <p>Твои</p>
+              <h2>Недавние рекорды</h2>
+            </div>
+            <button type="button" className="spotlight__go" onClick={() => setView('records')}>
+              Все
+            </button>
+          </div>
+          {!activeProgram ? (
+            <p className="spotlight__empty">Выбери протокол.</p>
+          ) : prs.length === 0 ? (
+            <p className="spotlight__empty">Пока нет оценок 1ПМ в этом протоколе.</p>
+          ) : (
+            <ul className="spotlight__list">
+              {prs.map((pr) => (
+                <li key={pr.exerciseId}>
+                  <button type="button" className="spotlight-row" onClick={() => setView('records')}>
+                    <span>
+                      <strong>{exerciseName(data.exercises, pr.exerciseId)}</strong>
+                      <small>
+                        {pr.weight}×{pr.reps} · {format(parseISO(pr.date), 'd MMM', { locale: ru })}
+                      </small>
+                    </span>
+                    <em>{formatKg(pr.e1rm, 0)}</em>
                   </button>
                 </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
-
-      <section className="panel">
-        <div className="panel__head">
-          <h2>Недавние рекорды</h2>
-          <button type="button" className="link" onClick={() => setView('records')}>
-            Все рекорды
-          </button>
-        </div>
-        {!activeProgram ? (
-          <p className="empty">Выбери протокол.</p>
-        ) : prs.length === 0 ? (
-          <p className="empty">Пока нет оценок 1ПМ в этом протоколе.</p>
-        ) : (
-          <ul className="pr-list">
-            {prs.map((pr) => (
-              <li key={pr.exerciseId}>
-                <div>
-                  <strong>{exerciseName(data.exercises, pr.exerciseId)}</strong>
-                  <span>
-                    {pr.weight}×{pr.reps} · {format(parseISO(pr.date), 'd MMM', { locale: ru })}
-                  </span>
-                </div>
-                <em>{formatKg(pr.e1rm)}</em>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
 
     </div>
   )

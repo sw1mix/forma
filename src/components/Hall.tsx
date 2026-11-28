@@ -16,26 +16,61 @@ import {
 import { useStore } from '../store'
 import { exerciseName } from '../lib/stats'
 import { formatKg } from '../lib/formulas'
-import { fetchBoard, withDefaultSheets, type BoardLift } from '../lib/sheets'
+import { fetchBoard, sortBoardLifts, withDefaultSheets, type BoardLift } from '../lib/sheets'
+import { Crown } from './Crown'
 
 const ORDER = ['bench', 'squat', 'leg-press', 'seated-row']
 const LANE = ['#0d7a5f', '#0b1f1a', '#5a6f67', '#243832', '#6d8f78']
 const LIME = '#c6ef2a'
 
 function usable(lifts: BoardLift[]): BoardLift[] {
-  return lifts
-    .map((lift) => ({
-      ...lift,
-      rows: [...lift.rows]
-        .filter((row) => row.name && row.name !== 'Без имени' && row.e1rm > 0)
-        .sort((a, b) => b.e1rm - a.e1rm),
-    }))
-    .filter((lift) => lift.rows.length > 0)
-    .sort((a, b) => {
-      const ia = ORDER.indexOf(a.exerciseId)
-      const ib = ORDER.indexOf(b.exerciseId)
-      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
-    })
+  return sortBoardLifts(
+    lifts
+      .map((lift) => ({
+        ...lift,
+        rows: [...lift.rows]
+          .filter((row) => row.name && row.name !== 'Без имени' && row.e1rm > 0)
+          .sort((a, b) => b.e1rm - a.e1rm),
+      }))
+      .filter((lift) => lift.rows.length > 0),
+  )
+}
+
+function NameTick({
+  x = 0,
+  y = 0,
+  payload,
+  leader,
+}: {
+  x?: number
+  y?: number
+  payload?: { value?: string }
+  leader?: string
+}) {
+  const name = String(payload?.value ?? '')
+  const lead = name === leader && name.length > 0
+  return (
+    <g transform={`translate(${x},${y})`}>
+      {lead && (
+        <svg x={-108} y={-8} width={16} height={16} viewBox="0 0 24 24" aria-hidden>
+          <path
+            fill="#c9a227"
+            d="M3.2 17.2h17.6v2.4H3.2v-2.4Zm1.1-1.6 2.2-6.4 3.9 3.2L12 4.4l1.6 8 3.9-3.2 2.2 6.4H4.3Z"
+          />
+        </svg>
+      )}
+      <text
+        x={-6}
+        dy={4}
+        textAnchor="end"
+        fill="#0b1f1a"
+        fontSize={13}
+        fontWeight={700}
+      >
+        {name}
+      </text>
+    </g>
+  )
 }
 
 function LiftMark({ id }: { id: string }) {
@@ -107,7 +142,6 @@ function LiftChart({
   const leader = rows[0]
   const ranked = rows.map((row, index) => ({
     ...row,
-    who: index === 0 ? `♛ ${row.name}` : row.name,
     place: String(index + 1),
     mark: `${row.e1rm} · ${index + 1}`,
   }))
@@ -120,20 +154,21 @@ function LiftChart({
         </h2>
         {leader && (
           <p className="arena-leader">
-            ♛ {leader.name} · {formatKg(leader.e1rm, 0)}
+            <Crown size={15} />
+            {leader.name} · {formatKg(leader.e1rm, 0)}
           </p>
         )}
       </div>
       <div className="chart-wrap">
-        <ResponsiveContainer width="100%" height={Math.max(160, rows.length * 52)}>
+        <ResponsiveContainer width="100%" height={Math.max(148, rows.length * 48)}>
           <BarChart data={ranked} layout="vertical" margin={{ top: 8, right: 56, left: 8, bottom: 0 }}>
             <CartesianGrid stroke="rgba(11,31,26,0.08)" horizontal={false} />
             <XAxis type="number" tick={{ fill: '#243832', fontSize: 12 }} axisLine={false} tickLine={false} />
             <YAxis
               type="category"
-              dataKey="who"
-              width={96}
-              tick={{ fill: '#0b1f1a', fontSize: 13, fontWeight: 700 }}
+              dataKey="name"
+              width={118}
+              tick={<NameTick leader={leader?.name} />}
               axisLine={false}
               tickLine={false}
             />
@@ -180,21 +215,25 @@ export function Hall() {
     }
   }, [data.sheets?.token, data.sheets?.profile])
 
+  const featured = useMemo(
+    () => (lifts ?? []).filter((lift) => ORDER.includes(lift.exerciseId)),
+    [lifts],
+  )
+
   const names = useMemo(() => {
     const set = new Set<string>()
-    lifts?.forEach((lift) => lift.rows.forEach((row) => set.add(row.name)))
+    featured.forEach((lift) => lift.rows.forEach((row) => set.add(row.name)))
     return [...set]
-  }, [lifts])
+  }, [featured])
 
   const champion = useMemo(() => {
-    const tops = (lifts ?? []).map((lift) => lift.rows[0]).filter((row) => row)
+    const tops = featured.map((lift) => lift.rows[0]).filter((row) => row)
     tops.sort((a, b) => b.e1rm - a.e1rm)
     return tops[0]?.name ?? ''
-  }, [lifts])
+  }, [featured])
 
   const overlay = useMemo(() => {
-    if (!lifts) return []
-    return lifts.map((lift) => {
+    return featured.map((lift) => {
       const point: Record<string, string | number | null> = {
         exercise: exerciseName(data.exercises, lift.exerciseId),
       }
@@ -203,7 +242,7 @@ export function Hall() {
       }
       return point
     })
-  }, [lifts, names, data.exercises])
+  }, [featured, names, data.exercises])
 
   const colorOf = (name: string) => {
     if (name === champion) return LIME

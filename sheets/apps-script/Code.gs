@@ -662,8 +662,6 @@ var SKIP_1RM_ = {
   'plank': 1,
 };
 
-var LIFT_IDS_ = { bench: 1, squat: 1, 'leg-press': 1, 'seated-row': 1 };
-
 function epley_(w, r) {
   if (w <= 0 || r <= 0) return 0;
   if (r === 1) return w;
@@ -744,7 +742,7 @@ function buildBoard_(me) {
       bestReps: stats.best ? stats.best.reps : 0,
     });
     Object.keys(stats.byEx).forEach(function (id) {
-      if (!LIFT_IDS_[id]) return;
+      if (SKIP_1RM_[id]) return;
       if (!liftMap[id]) liftMap[id] = [];
       var row = stats.byEx[id];
       liftMap[id].push({
@@ -760,10 +758,18 @@ function buildBoard_(me) {
     if (b.workouts !== a.workouts) return b.workouts - a.workouts;
     return (b.bestE1rm || 0) - (a.bestE1rm || 0);
   });
-  var lifts = [];
-  ['bench', 'squat', 'leg-press', 'seated-row'].forEach(function (id) {
-    var rows = (liftMap[id] || []).sort(function (a, b) { return b.e1rm - a.e1rm; });
-    if (rows.length) lifts.push({ exerciseId: id, rows: rows });
+  var featured = { bench: 0, squat: 1, 'leg-press': 2, 'seated-row': 3 };
+  var lifts = Object.keys(liftMap).map(function (id) {
+    return {
+      exerciseId: id,
+      rows: liftMap[id].sort(function (a, b) { return b.e1rm - a.e1rm; }),
+    };
+  });
+  lifts.sort(function (a, b) {
+    var ia = featured.hasOwnProperty(a.exerciseId) ? featured[a.exerciseId] : 100;
+    var ib = featured.hasOwnProperty(b.exerciseId) ? featured[b.exerciseId] : 100;
+    if (ia !== ib) return ia - ib;
+    return a.exerciseId < b.exerciseId ? -1 : a.exerciseId > b.exerciseId ? 1 : 0;
   });
   return { ok: true, people: people, lifts: lifts };
 }
