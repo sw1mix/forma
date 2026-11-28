@@ -104,6 +104,17 @@ button {
   flex-shrink: 0;
 }
 
+.input--code {
+  letter-spacing: 0.18em;
+  font-weight: 650;
+  text-transform: uppercase;
+  font-size: 1.15rem;
+}
+
+.login {
+  padding-top: 24px;
+}
+
 .nav__who {
   margin-left: auto;
   flex-shrink: 0;

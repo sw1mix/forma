@@ -30,13 +30,15 @@ import {
   fetchSharedPrograms,
   initSheetsDb,
   mergeCustomPrograms,
+  authWithCode,
+  inviteFriend as inviteFriendRemote,
   pingSheets,
   pullFromSheets,
   pushSharedCatalog,
   pushToSheets,
   withDefaultSheets,
 } from './lib/sheets'
-import { importJson, loadData, normalize, saveData, uid } from './lib/storage'
+import { createEmptyData, importJson, loadData, normalize, saveData, uid } from './lib/storage'
 import { workoutFromProgramDay } from './lib/templateSession'
 
 interface Store {
@@ -64,6 +66,9 @@ interface Store {
   createProgram: (name: string) => Program
   updateProgramDay: (programId: string, day: ProgramDay) => void
   setSheetsConfig: (sheets: SheetsConfig | undefined) => void
+  loginWithCode: (code: string) => Promise<string>
+  logout: () => void
+  inviteFriend: (name: string) => Promise<string>
   chooseProfile: (name: string) => Promise<string>
   syncPushSheets: () => Promise<string>
   syncPullSheets: () => Promise<string>
@@ -125,7 +130,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const syncSheetsNow = useCallback((next: AppData) => {
     const cfg = withDefaultSheets(next.sheets)
-    if (!cfg.profile) return
+    if (!cfg.profile || !cfg.token) return
     void pushToSheets(cfg, { ...next, sheets: cfg }).then((r) => {
       if (!r.ok) {
         console.warn('[FORMA sheets]', r.error)
@@ -357,15 +362,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sheets: {
         webhookUrl: FORMA_SHEETS_URL,
         profile: sheets?.profile?.trim() || '',
+        token: sheets?.token?.trim() || prev.sheets?.token || '',
         lastSyncAt: sheets?.lastSyncAt ?? prev.sheets?.lastSyncAt,
       },
     }))
   }, [])
 
-  const chooseProfile = useCallback(async (name: string) => {
-    const profile = name.trim()
-    if (!profile) return 'Напиши имя'
-    const cfg = withDefaultSheets({ webhookUrl: FORMA_SHEETS_URL, profile })
+  const hydrateUser = useCallback(async (profile: string, token: string) => {
+    const cfg = withDefaultSheets({
+      webhookUrl: FORMA_SHEETS_URL,
+      profile,
+      token,
+    })
     const programId = defaultProgramForProfile(profile)
 
     setData((prev) => ({
@@ -379,7 +387,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const seed = seedWorkoutsForProfile(profile)
 
     setData((prev) => {
-      const samePerson = (prev.sheets?.profile ?? '') === profile
+      const samePerson =
+        (prev.sheets?.profile ?? '') === profile && (prev.sheets?.token ?? '') === token
       const incoming = pulled.ok ? normalize(pulled.data) : null
       const workouts = mergeWorkoutsById(
         seed,
@@ -403,24 +412,58 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           (samePerson ? prev.activeProgramId : undefined),
       }
       const seeded = applyProfileSeed(next, profile)
-      if (seed.length && (incoming?.workouts.length ?? 0) < seed.length) {
+      if (cfg.token && seed.length && (incoming?.workouts.length ?? 0) < seed.length) {
         void pushToSheets(cfg, seeded)
       }
       return seeded
     })
 
     if (!pulled.ok) {
-      return `Профиль «${profile}» сохранён. Таблица: ${pulled.error}`
+      return `Вход: ${profile}. Таблица: ${pulled.error}`
     }
     return seed.length || (pulled.data.workouts?.length ?? 0)
-      ? `Привет, ${profile}. История на месте.`
+      ? `Привет, ${profile}. Это твой дневник.`
       : `Привет, ${profile}. Дневник пустой — можно начинать.`
   }, [])
 
+  const chooseProfile = useCallback(
+    async (name: string) => {
+      const token = loadData().sheets?.token || ''
+      if (!token) return 'Сначала войди по коду'
+      return hydrateUser(name.trim(), token)
+    },
+    [hydrateUser],
+  )
+
+  const loginWithCode = useCallback(
+    async (code: string) => {
+      const r = await authWithCode(code)
+      if (!r.ok) return 'Не вошло: ' + r.error
+      if (!r.token) return 'Сервер не выдал сессию. Обнови развёртывание Apps Script.'
+      return hydrateUser(r.name, r.token)
+    },
+    [hydrateUser],
+  )
+
+  const logout = useCallback(() => {
+    setDraft(null)
+    setView('home')
+    setData(createEmptyData())
+  }, [])
+
+  const inviteFriendFn = useCallback(
+    async (name: string) => {
+      const cfg = withDefaultSheets(data.sheets)
+      const r = await inviteFriendRemote(cfg, name)
+      if (!r.ok) return 'Не вышло: ' + r.error
+      return `Код для «${r.name}»: ${r.code}. Скинь в личку — это его вход.`
+    },
+    [data.sheets],
+  )
+
   useEffect(() => {
-    const profile = loadData().sheets?.profile?.trim()
-    if (profile) void chooseProfile(profile)
-    // один раз при открытии — подтянуть таблицу
+    const stored = loadData().sheets
+    if (stored?.token && stored.profile) void hydrateUser(stored.profile, stored.token)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -435,7 +478,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const syncPushSheets = useCallback(async () => {
     const cfg = withDefaultSheets(data.sheets)
-    if (!cfg.profile) return 'Сначала укажи имя в «Ещё»'
+    if (!cfg.token) return 'Сначала войди по коду'
     const r = await pushToSheets(cfg, { ...data, sheets: cfg })
     if (!r.ok) return 'Ошибка: ' + r.error
     markSynced()
@@ -444,7 +487,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const syncPullSheets = useCallback(async () => {
     const cfg = withDefaultSheets(data.sheets)
-    if (!cfg.profile) return 'Сначала укажи имя в «Ещё»'
+    if (!cfg.token) return 'Сначала войди по коду'
     const r = await pullFromSheets(cfg)
     if (!r.ok) return 'Ошибка: ' + r.error
     setData({
@@ -469,8 +512,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const r = await initSheetsDb(cfg)
     if (!r.ok) return 'Ошибка: ' + r.error
     markSynced()
-    if (!cfg.profile) {
-      return `База готова: ${r.names.join(', ')}. Укажи имя профиля, чтобы выгрузить свои данные.`
+    if (!cfg.token) {
+      return `База готова: ${r.names.join(', ')}. Войди по коду.`
     }
     const push = await pushToSheets(cfg, { ...data, sheets: cfg })
     if (!push.ok) {
@@ -482,8 +525,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const shareProgram = useCallback(
     async (programId: string) => {
       const cfg = withDefaultSheets(data.sheets)
-      if (!cfg.profile) {
-        return 'Сначала укажи имя в «Ещё», потом снова нажми «Поделиться».'
+      if (!cfg.token) {
+        return 'Сначала войди по коду.'
       }
       const target = data.customPrograms.find((p) => p.id === programId)
       if (!target?.custom) return 'Можно делиться только своим протоколом'
@@ -554,6 +597,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createProgram,
       updateProgramDay,
       setSheetsConfig,
+      loginWithCode,
+      logout,
+      inviteFriend: inviteFriendFn,
       chooseProfile,
       syncPushSheets,
       syncPullSheets,
@@ -588,6 +634,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createProgram,
       updateProgramDay,
       setSheetsConfig,
+      loginWithCode,
+      logout,
+      inviteFriendFn,
       chooseProfile,
       syncPushSheets,
       syncPullSheets,

@@ -10,14 +10,22 @@ export function withDefaultSheets(config?: SheetsConfig | null): SheetsConfig {
   return {
     webhookUrl: FORMA_SHEETS_URL,
     profile: config?.profile?.trim() || '',
+    token: config?.token?.trim() || '',
     lastSyncAt: config?.lastSyncAt,
   }
 }
 
 function assertConfig(config: SheetsConfig): string | null {
   if (!FORMA_SHEETS_URL) return 'В приложении не задан мост к таблице'
-  if (!config.profile.trim()) return 'Укажи своё имя профиля (Саша, Артём, …)'
+  if (!config.token?.trim()) return 'Войди по коду доступа'
+  if (!config.profile.trim()) return 'Нет имени в сессии'
   return null
+}
+
+function withAuth(url: URL, config: SheetsConfig) {
+  if (config.token) url.searchParams.set('token', config.token)
+  if (config.profile) url.searchParams.set('profile', config.profile)
+  return url
 }
 
 async function readJson(res: Response): Promise<Record<string, unknown>> {
@@ -66,9 +74,8 @@ async function getPush(config: SheetsConfig, payload: unknown): Promise<PushOk |
     }
   }
   try {
-    const url = new URL(config.webhookUrl)
+    const url = withAuth(new URL(config.webhookUrl), config)
     url.searchParams.set('action', 'push')
-    url.searchParams.set('profile', config.profile)
     url.searchParams.set('b64', b64)
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
@@ -215,9 +222,8 @@ export async function pullFromSheets(
   const bad = assertConfig(cfg)
   if (bad) return { ok: false, error: bad }
   try {
-    const url = new URL(cfg.webhookUrl)
+    const url = withAuth(new URL(cfg.webhookUrl), cfg)
     url.searchParams.set('action', 'pull')
-    url.searchParams.set('profile', cfg.profile)
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
     if (!json.ok || !json.data) {
@@ -240,6 +246,54 @@ export async function fetchSharedPrograms(
     const json = await readJson(res)
     if (!json.ok) return { ok: false, error: String(json.error ?? 'catalog') }
     return { ok: true, programs: (json.programs as Program[]) ?? [] }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Сеть' }
+  }
+}
+
+export async function authWithCode(
+  code: string,
+): Promise<
+  | { ok: true; token: string; name: string; sheet: string }
+  | { ok: false; error: string }
+> {
+  const clean = code.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  if (clean.length < 4) return { ok: false, error: 'Код слишком короткий' }
+  try {
+    const url = new URL(FORMA_SHEETS_URL)
+    url.searchParams.set('action', 'auth')
+    url.searchParams.set('code', clean)
+    const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
+    const json = await readJson(res)
+    if (!json.ok) return { ok: false, error: String(json.error ?? 'Неверный код') }
+    return {
+      ok: true,
+      token: String(json.token ?? ''),
+      name: String(json.name ?? ''),
+      sheet: String(json.sheet ?? json.name ?? ''),
+    }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Сеть' }
+  }
+}
+
+export async function inviteFriend(
+  config: SheetsConfig,
+  name: string,
+): Promise<{ ok: true; name: string; code: string } | { ok: false; error: string }> {
+  const cfg = withDefaultSheets(config)
+  const bad = assertConfig(cfg)
+  if (bad) return { ok: false, error: bad }
+  const friend = name.trim()
+  if (!friend) return { ok: false, error: 'Укажи имя' }
+  try {
+    const url = withAuth(new URL(cfg.webhookUrl), cfg)
+    url.searchParams.set('action', 'invite')
+    url.searchParams.set('name', friend)
+    const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
+    const json = await readJson(res)
+    if (!json.ok) return { ok: false, error: String(json.error ?? 'Не вышло') }
+    return { ok: true, name: String(json.name ?? friend), code: String(json.code ?? '') }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Сеть' }
   }

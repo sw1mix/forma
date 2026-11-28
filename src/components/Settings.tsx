@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
-import { PROFILE_SUGGESTIONS } from '../lib/config'
 import { exportJson } from '../lib/storage'
 
 export function Settings() {
@@ -9,7 +8,8 @@ export function Settings() {
     importFromText,
     clearAll,
     addBodyWeight,
-    chooseProfile,
+    inviteFriend,
+    logout,
     syncPushSheets,
     syncPullSheets,
     pingSheetsConn,
@@ -20,7 +20,7 @@ export function Settings() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [bw, setBw] = useState('')
   const [msg, setMsg] = useState('')
-  const [profile, setProfile] = useState(data.sheets?.profile ?? '')
+  const [friend, setFriend] = useState('')
   const [busy, setBusy] = useState(false)
 
   const run = async (fn: () => Promise<string>) => {
@@ -33,14 +33,6 @@ export function Settings() {
     } finally {
       setBusy(false)
     }
-  }
-
-  const saveProfile = () => {
-    if (!profile.trim()) {
-      setMsg('Напиши, как тебя зовут в дневнике')
-      return
-    }
-    void run(() => chooseProfile(profile.trim()))
   }
 
   const download = () => {
@@ -71,39 +63,12 @@ export function Settings() {
       </section>
 
       <section className="panel">
-        <h2>Кто ты</h2>
+        <h2>Аккаунт</h2>
         <p className="muted">
-          Мост к общей таблице уже встроен. Друзьям достаточно указать своё имя — у каждого свой
-          лист и своя история.
+          Ты — <strong>{data.sheets?.profile || '—'}</strong>. Лист в таблице с этим именем. Протокол
+          можно брать любой: Артём качает Cookie — веса всё равно в листе Артёма.
         </p>
-        <label className="field-label" style={{ marginTop: 10 }}>
-          Имя профиля
-          <input
-            className="input"
-            placeholder="Саша / Артём / Илья…"
-            value={profile}
-            onChange={(e) => setProfile(e.target.value)}
-          />
-        </label>
-        <div className="segment" style={{ marginTop: 10 }}>
-          {PROFILE_SUGGESTIONS.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className={profile === name ? 'is-active' : ''}
-              onClick={() => {
-                setProfile(name)
-                void run(() => chooseProfile(name))
-              }}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
         <div className="settings-actions">
-          <button type="button" className="btn btn--primary" disabled={busy} onClick={saveProfile}>
-            Сохранить имя
-          </button>
           <button
             type="button"
             className="btn btn--subtle"
@@ -137,13 +102,44 @@ export function Settings() {
             Загрузить
           </button>
         </div>
-        {data.sheets?.profile && (
-          <p className="muted">Сейчас: <strong>{data.sheets.profile}</strong></p>
-        )}
         {data.sheets?.lastSyncAt && (
           <p className="muted">Последний синк: {data.sheets.lastSyncAt}</p>
         )}
-        {msg && <p className={`toast ${msg.startsWith('Ошибка') ? 'toast--err' : ''}`}>{msg}</p>}
+        <button type="button" className="btn btn--ghost" style={{ marginTop: 10 }} onClick={logout}>
+          Выйти
+        </button>
+        {msg && (
+          <p className={`toast ${msg.startsWith('Ошибка') || msg.startsWith('Не вышло') ? 'toast--err' : ''}`}>
+            {msg}
+          </p>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>Пригласить друга</h2>
+        <p className="muted">Сгенерируется код — скинь в личку. По нему он войдёт в свой лист.</p>
+        <div className="inline-form" style={{ marginTop: 10 }}>
+          <input
+            className="input"
+            placeholder="Имя, например Лена"
+            value={friend}
+            onChange={(e) => setFriend(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={busy}
+            onClick={() => {
+              if (!friend.trim()) {
+                setMsg('Напиши имя')
+                return
+              }
+              void run(() => inviteFriend(friend.trim()))
+            }}
+          >
+            Выдать код
+          </button>
+        </div>
       </section>
 
       <section className="panel">

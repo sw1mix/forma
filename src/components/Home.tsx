@@ -22,9 +22,7 @@ export function Home() {
     startProgramDay,
     startFreeInProtocol,
     setActiveProgram,
-    chooseProfile,
   } = useStore()
-  const needsProfile = !data.sheets?.profile?.trim()
   const who = data.sheets?.profile?.trim()
 
   const streak = trainingStreak(scopedWorkouts)
@@ -48,8 +46,8 @@ export function Home() {
         <p className="hero__lead">
           {who ? `${who}. ` : ''}
           {activeProgram
-            ? `Протокол «${activeProgram.shortName}». Цифры только по нему.`
-            : 'Выбери протокол — серия, неделя и история считаются только внутри него.'}
+            ? `Сейчас качаешь «${activeProgram.shortName}» — веса пишутся в твой лист, даже если протокол чужой.`
+            : 'Выбери любой протокол. История и тоннаж — твои, не общие.'}
         </p>
         <div className="hero__actions">
           {activeProgram && nextDay ? (
@@ -73,32 +71,11 @@ export function Home() {
         </div>
       </header>
 
-      {needsProfile && (
-        <section className="panel">
-          <h2>Как тебя зовут?</h2>
-          <p className="muted">Один раз — и синк с общей базой заработает. Ссылку на таблицу знать не нужно.</p>
-          <div className="segment" style={{ marginTop: 10 }}>
-            {['Саша', 'Артём', 'Илья'].map((name) => (
-              <button
-                key={name}
-                type="button"
-                onClick={() => void chooseProfile(name)}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="link" style={{ marginTop: 10 }} onClick={() => setView('settings')}>
-            Другое имя →
-          </button>
-        </section>
-      )}
-
       {!activeProgram && (
         <section className="panel">
           <p className="empty" style={{ paddingTop: 6 }}>
-            Без активного протокола сводка и история пустые — так данные друзей не смешиваются.
-            Открой «Программы», сделай протокол активным или создай свой.
+            Без активного протокола сводка пустая. Артём может качать Cookie Саши — прогресс всё
+            равно останется в листе Артёма.
           </p>
         </section>
       )}

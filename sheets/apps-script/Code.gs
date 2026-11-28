@@ -17,10 +17,52 @@ function doGet(e) {
   if (action === 'ping' || action === '') {
     return json_({ ok: true, pong: true, time: new Date().toISOString() });
   }
+  if (action === 'auth') {
+    ensureUsersSheet_();
+    bootstrapDefaultUsers_();
+    var codeA = normalizeCode_(e.parameter && e.parameter.code);
+    var userA = findUserByCode_(codeA);
+    if (!userA) return json_({ ok: false, error: 'Неверный код' });
+    var tokenA = randomToken_();
+    writeUserToken_(userA.row, tokenA);
+    seedProfileIfEmpty_(userA.sheet, PROFILE_SEEDS[userA.name]);
+    return json_({
+      ok: true,
+      token: tokenA,
+      name: userA.name,
+      sheet: userA.sheet,
+    });
+  }
+  if (action === 'whoami') {
+    var meW = userFromRequest_(e);
+    if (!meW) return json_({ ok: false, error: 'Войди по коду' });
+    return json_({ ok: true, name: meW.name, sheet: meW.sheet, role: meW.role });
+  }
+  if (action === 'invite') {
+    var meI = userFromRequest_(e);
+    if (!meI) return json_({ ok: false, error: 'Войди по коду' });
+    var inviteName = sanitize_((e.parameter && e.parameter.name) || '');
+    if (!inviteName) return json_({ ok: false, error: 'Укажи имя друга' });
+    var usersI = readUsers_();
+    var clash = usersI.some(function (u) { return u.name.toLowerCase() === inviteName.toLowerCase(); });
+    if (clash) return json_({ ok: false, error: 'Такое имя уже занято' });
+    var codeI = randomCode_();
+    appendUser_({
+      code: codeI,
+      name: inviteName,
+      sheet: inviteName,
+      token: '',
+      role: 'member',
+      created: new Date().toISOString(),
+    });
+    return json_({ ok: true, name: inviteName, code: codeI, sheet: inviteName });
+  }
   if (action === 'init') {
     var all = mergePrograms_(BUILTIN_PROGRAMS, readSharedPrograms_());
     writeSharedPrograms_(all);
     writeReadableProtocols_(all);
+    ensureUsersSheet_();
+    bootstrapDefaultUsers_();
     var seeded = seedKnownProfiles_();
     return json_({
       ok: true,
@@ -32,9 +74,10 @@ function doGet(e) {
   }
   if (action === 'push') {
     // запись через GET (POST у Google часто режется)
-    var profileG = sanitize_((e.parameter && e.parameter.profile) || '');
+    var userP = userFromRequest_(e);
+    if (!userP) return json_({ ok: false, error: 'Войди по коду' });
+    var profileG = userP.sheet;
     var b64 = (e.parameter && e.parameter.b64) || '';
-    if (!profileG) return json_({ ok: false, error: 'profile required' });
     if (!b64) return json_({ ok: false, error: 'b64 required' });
     try {
       var raw = Utilities.newBlob(Utilities.base64Decode(b64)).getDataAsString('UTF-8');
@@ -112,12 +155,14 @@ function doGet(e) {
     ensureBuiltins_();
     return json_({ ok: true, programs: readSharedPrograms_() });
   }
-  if (action === 'pull' && profile) {
+  if (action === 'pull') {
+    var userR = userFromRequest_(e);
+    if (!userR) return json_({ ok: false, error: 'Войди по коду' });
     ensureBuiltins_();
-    seedKnownProfiles_();
-    return json_({ ok: true, data: buildPull_(profile) });
+    seedProfileIfEmpty_(userR.sheet, PROFILE_SEEDS[userR.name]);
+    return json_({ ok: true, data: buildPull_(userR.sheet) });
   }
-  return json_({ ok: true, message: 'FORMA DB', actions: ['ping','init','catalog','pull'] });
+  return json_({ ok: true, message: 'FORMA DB', actions: ['ping','auth','invite','init','catalog','pull'] });
 }
 
 function doPost(e) {
@@ -198,6 +243,106 @@ function mergePrograms_(base, extra) {
 
 function sanitize_(name) {
   return String(name).trim().slice(0, 80).replace(/[\\\/\?\*\[\]]/g, '_');
+}
+
+var USER_HEADERS = ['code', 'name', 'sheet', 'token', 'role', 'created'];
+
+function normalizeCode_(raw) {
+  return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+}
+
+function randomCode_() {
+  var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var s = '';
+  for (var i = 0; i < 6; i++) s += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+  var clash = readUsers_().some(function (u) { return u.code === s; });
+  return clash ? randomCode_() : s;
+}
+
+function randomToken_() {
+  return Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+}
+
+function ensureUsersSheet_() {
+  var sh = ensureSheet_('_FORMA_USERS');
+  var head = String(sh.getRange('A1').getValue() || '');
+  if (head !== 'code') {
+    sh.getRange(1, 1, 1, USER_HEADERS.length).setValues([USER_HEADERS]);
+  }
+  return sh;
+}
+
+function readUsers_() {
+  var sh = ensureUsersSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(2, 1, last - 1, USER_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    var code = normalizeCode_(row[0]);
+    var name = String(row[1] || '').trim();
+    if (!code && !name) continue;
+    out.push({
+      row: i + 2,
+      code: code,
+      name: name,
+      sheet: sanitize_(row[2] || name),
+      token: String(row[3] || '').trim(),
+      role: String(row[4] || 'member'),
+      created: String(row[5] || ''),
+    });
+  }
+  return out;
+}
+
+function appendUser_(u) {
+  var sh = ensureUsersSheet_();
+  sh.appendRow([u.code, u.name, u.sheet, u.token || '', u.role || 'member', u.created || '']);
+}
+
+function writeUserToken_(row, token) {
+  ensureUsersSheet_().getRange(row, 4).setValue(token);
+}
+
+function bootstrapDefaultUsers_() {
+  var have = {};
+  readUsers_().forEach(function (u) { have[u.name] = true; });
+  var defaults = [
+    { name: 'Саша', role: 'owner' },
+    { name: 'Артём', role: 'member' },
+    { name: 'Илья', role: 'member' },
+  ];
+  defaults.forEach(function (d) {
+    if (have[d.name]) return;
+    appendUser_({
+      code: randomCode_(),
+      name: d.name,
+      sheet: d.name,
+      token: '',
+      role: d.role,
+      created: new Date().toISOString(),
+    });
+  });
+}
+
+function findUserByCode_(code) {
+  if (!code) return null;
+  var list = readUsers_();
+  for (var i = 0; i < list.length; i++) if (list[i].code === code) return list[i];
+  return null;
+}
+
+function findUserByToken_(token) {
+  if (!token) return null;
+  var list = readUsers_();
+  for (var i = 0; i < list.length; i++) if (list[i].token && list[i].token === token) return list[i];
+  return null;
+}
+
+function userFromRequest_(e) {
+  var token = String((e && e.parameter && e.parameter.token) || '').trim();
+  return findUserByToken_(token);
 }
 
 function ensureSheet_(name) {

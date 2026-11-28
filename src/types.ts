@@ -51,8 +51,10 @@ export interface JumpLog {
 export interface SheetsConfig {
   /** URL веб-приложения Apps Script */
   webhookUrl: string
-  /** Имя листа / профиля (Саша, Артём, …) */
+  /** Имя человека / листа (Саша, Артём, …) */
   profile: string
+  /** Сессия после входа по коду */
+  token?: string
   lastSyncAt?: string
 }
 

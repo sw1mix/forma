@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Nav } from './components/Nav'
+import { Login } from './components/Login'
 import { Home } from './components/Home'
 import { Programs } from './components/Programs'
 import { Session } from './components/Session'
@@ -32,13 +33,30 @@ function Views() {
   )
 }
 
+function Shell() {
+  const { data } = useStore()
+  const authed = Boolean(data.sheets?.token)
+
+  if (!authed) {
+    return (
+      <div className="app">
+        <Login />
+      </div>
+    )
+  }
+
+  return (
+    <div className="app">
+      <Nav />
+      <Views />
+    </div>
+  )
+}
+
 export default function App() {
   return (
     <StoreProvider>
-      <div className="app">
-        <Nav />
-        <Views />
-      </div>
+      <Shell />
     </StoreProvider>
   )
 }

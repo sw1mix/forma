@@ -12,7 +12,7 @@ export function createEmptyData(): AppData {
     bodyWeight: [],
     jumpLogs: [],
     customPrograms: [],
-    sheets: { webhookUrl: FORMA_SHEETS_URL, profile: '' },
+    sheets: { webhookUrl: FORMA_SHEETS_URL, profile: '', token: '' },
   }
 }
 
@@ -32,6 +32,7 @@ export function normalize(parsed: Partial<AppData>): AppData {
     sheets: {
       webhookUrl: FORMA_SHEETS_URL,
       profile: parsed.sheets?.profile?.trim() || '',
+      token: parsed.sheets?.token?.trim() || '',
       lastSyncAt: parsed.sheets?.lastSyncAt,
     },
   }
