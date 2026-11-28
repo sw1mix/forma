@@ -14,12 +14,14 @@
     "date-fns": "^4.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "recharts": "^3.11.2"
+    "recharts": "^3.11.2",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/xlsx": "^0.0.35",
     "@vitejs/plugin-react": "^6.3.0",
     "esbuild": "^0.28.2",
     "gh-pages": "^6.3.0",

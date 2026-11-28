@@ -1,6 +1,7 @@
 import { format, parseISO } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import { useStore } from '../store'
+import { downloadProgressXlsx } from '../lib/excelExport'
 import { exerciseName, workoutSets, workoutVolume } from '../lib/stats'
 import { formatKg, estimated1RM } from '../lib/formulas'
 import { useState } from 'react'
@@ -26,17 +27,28 @@ export function History() {
           <h1>История</h1>
           {activeProgram && (
             <p className="muted" style={{ margin: '4px 0 0' }}>
-              Только «{activeProgram.shortName}»
+              На экране — «{activeProgram.shortName}». Excel — весь твой дневник.
             </p>
           )}
         </div>
-        <button
-          type="button"
-          className="btn btn--primary"
-          onClick={() => (activeProgram ? startFreeInProtocol() : setView('programs'))}
-        >
-          {activeProgram ? 'Новая' : 'Протокол'}
-        </button>
+        <div className="hero__actions">
+          <button
+            type="button"
+            className="btn btn--subtle"
+            onClick={() =>
+              void downloadProgressXlsx(data, data.sheets?.profile || 'FORMA')
+            }
+          >
+            Excel
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => (activeProgram ? startFreeInProtocol() : setView('programs'))}
+          >
+            {activeProgram ? 'Новая' : 'Протокол'}
+          </button>
+        </div>
       </header>
 
       {!activeProgram ? (

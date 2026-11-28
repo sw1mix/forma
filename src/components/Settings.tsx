@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
+import { downloadProgressXlsx } from '../lib/excelExport'
 import { exportJson } from '../lib/storage'
 
 export function Settings() {
@@ -35,7 +36,7 @@ export function Settings() {
     }
   }
 
-  const download = () => {
+  const downloadJson = () => {
     const blob = new Blob([exportJson(data)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -43,7 +44,13 @@ export function Settings() {
     a.download = `forma-backup-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(url)
-    setMsg('Бэкап скачан')
+    setMsg('Бэкап JSON скачан')
+  }
+
+  const downloadExcel = () => {
+    void downloadProgressXlsx(data, data.sheets?.profile || 'FORMA')
+      .then(() => setMsg('Excel скачан — упражнения по-русски, это твой прогресс'))
+      .catch((e) => setMsg('Ошибка Excel: ' + (e instanceof Error ? e.message : String(e))))
   }
 
   const latestBw = data.bodyWeight.at(-1)
@@ -172,9 +179,16 @@ export function Settings() {
       </section>
 
       <section className="panel">
-        <h2>Бэкап</h2>
+        <h2>Мой прогресс в Excel</h2>
+        <p className="muted">
+          Весь дневник этого человека, не протокола. Упражнения по-русски. Можно открыть в Excel и
+          вести дальше.
+        </p>
         <div className="settings-actions">
-          <button type="button" className="btn btn--primary" onClick={download}>
+          <button type="button" className="btn btn--primary" onClick={downloadExcel}>
+            Скачать Excel
+          </button>
+          <button type="button" className="btn btn--subtle" onClick={downloadJson}>
             Экспорт JSON
           </button>
           <button type="button" className="btn btn--subtle" onClick={() => fileRef.current?.click()}>

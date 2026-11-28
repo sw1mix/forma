@@ -18,7 +18,7 @@ export const DEFAULT_EXERCISES: Exercise[] = [
   { id: 'seated-row', name: 'Тяга горизонтального блока', muscle: 'спина' },
   { id: 'db-row', name: 'Тяга гантели в наклоне', muscle: 'спина' },
   { id: 'deadlift', name: 'Становая тяга', muscle: 'спина' },
-  { id: 'hang-high-pull', name: 'Hang high pull', muscle: 'спина' },
+  { id: 'hang-high-pull', name: 'Тяга в наклоне с ускорением', muscle: 'спина' },
 
   // ноги
   { id: 'squat', name: 'Присед со штангой', muscle: 'ноги' },
@@ -56,9 +56,9 @@ export const DEFAULT_EXERCISES: Exercise[] = [
   { id: 'plank', name: 'Планка', muscle: 'кор' },
   { id: 'hanging-leg-raise', name: 'Подъёмы ног в висе', muscle: 'кор' },
   { id: 'cable-crunch', name: 'Скручивания на блоке', muscle: 'кор' },
-  { id: 'pallof', name: 'Pallof press', muscle: 'кор' },
+  { id: 'pallof', name: 'Паллоф пресс', muscle: 'кор' },
   { id: 'abs', name: 'Пресс', muscle: 'кор' },
-  { id: 'dead-bug', name: 'Dead bug', muscle: 'кор' },
+  { id: 'dead-bug', name: 'Мёртвый жук', muscle: 'кор' },
   { id: 'medball-toss', name: 'Медбол вверх/вниз', muscle: 'другое' },
 ]
 
