@@ -63,9 +63,11 @@ export function Settings() {
       <section className="panel">
         <h2>Google Таблица</h2>
         <p className="muted">
-          Да, это возможно на GitHub Pages: таблица + Apps Script как мост. Создай таблицу, вставь
-          скрипт из <code>sheets/apps-script/Code.gs</code> в репозитории, опубликуй как веб-приложение
-          и вставь URL сюда. На каждого человека — отдельный лист (имя профиля).
+          Нужен URL <strong>веб-приложения Apps Script</strong> (не ссылка на таблицу). Код:
+          <code>sheets/apps-script/Code.gs</code> → в таблице Расширения → Apps Script → вставить →
+          Развернуть. Личный лист = имя профиля; общие протоколы друзей — лист{' '}
+          <code>_FORMA_PROTOCOLS</code>. После правок скрипта сделай <strong>новое</strong>{' '}
+          развёртывание.
         </p>
         <label className="field-label" style={{ marginTop: 10 }}>
           URL веб-приложения Apps Script

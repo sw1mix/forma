@@ -18,7 +18,12 @@ import {
   type Program,
   type ProgramDay,
 } from './lib/programs'
-import { pullFromSheets, pushToSheets } from './lib/sheets'
+import {
+  fetchSharedPrograms,
+  mergeCustomPrograms,
+  pullFromSheets,
+  pushToSheets,
+} from './lib/sheets'
 import { importJson, loadData, mergeSashaProgress, saveData, uid } from './lib/storage'
 import { workoutFromProgramDay } from './lib/templateSession'
 
@@ -65,6 +70,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveData(data)
   }, [data])
+
+  // Подтянуть общий каталог протоколов друзей (личные тренировки не трогаем)
+  useEffect(() => {
+    const cfg = data.sheets
+    if (!cfg?.webhookUrl) return
+    let cancelled = false
+    void fetchSharedPrograms(cfg).then((r) => {
+      if (cancelled || !r.ok || r.programs.length === 0) return
+      setData((prev) => {
+        const merged = mergeCustomPrograms(prev.customPrograms, r.programs)
+        if (merged.length === prev.customPrograms.length) {
+          const same = merged.every((p) =>
+            prev.customPrograms.some((x) => x.id === p.id && JSON.stringify(x) === JSON.stringify(p)),
+          )
+          if (same) return prev
+        }
+        return { ...prev, customPrograms: merged }
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+    // только при смене webhook
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.sheets?.webhookUrl])
+
+  const queueSheetsNow = useCallback((next: AppData) => {
+    if (!next.sheets?.webhookUrl || !next.sheets.profile) return
+    void pushToSheets(next.sheets, next).then((r) => {
+      if (!r.ok) {
+        console.warn('[FORMA sheets]', r.error)
+        return
+      }
+      setData((cur) => ({
+        ...cur,
+        sheets: cur.sheets
+          ? { ...cur.sheets, lastSyncAt: new Date().toISOString() }
+          : cur.sheets,
+      }))
+    })
+  }, [])
 
   const programs = useMemo(
     () => allPrograms(data.customPrograms),
@@ -149,23 +195,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? prev.workouts.map((w) => (w.id === cleaned.id ? cleaned : w))
           : [cleaned, ...prev.workouts],
       }
-      if (prev.sheets?.webhookUrl && prev.sheets.profile) {
-        void pushToSheets(prev.sheets, next).then((r) => {
-          if (r.ok) {
-            setData((cur) => ({
-              ...cur,
-              sheets: cur.sheets
-                ? { ...cur.sheets, lastSyncAt: new Date().toISOString() }
-                : cur.sheets,
-            }))
-          }
-        })
-      }
+      queueSheetsNow(next)
       return next
     })
     setDraft(null)
     setView('history')
-  }, [draft, data.activeProgramId])
+  }, [draft, data.activeProgramId, syncSheetsNow])
 
   const discardSession = useCallback(() => {
     setDraft(null)
@@ -222,36 +257,55 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
-  const upsertProgram = useCallback((program: Program) => {
-    setData((prev) => {
-      const exists = prev.customPrograms.some((p) => p.id === program.id)
-      return {
-        ...prev,
-        customPrograms: exists
-          ? prev.customPrograms.map((p) => (p.id === program.id ? program : p))
-          : [...prev.customPrograms, program],
-        activeProgramId: prev.activeProgramId ?? program.id,
-      }
-    })
-  }, [])
+  const upsertProgram = useCallback(
+    (program: Program) => {
+      setData((prev) => {
+        const exists = prev.customPrograms.some((p) => p.id === program.id)
+        const next: AppData = {
+          ...prev,
+          customPrograms: exists
+            ? prev.customPrograms.map((p) => (p.id === program.id ? program : p))
+            : [...prev.customPrograms, program],
+          activeProgramId: prev.activeProgramId ?? program.id,
+        }
+        syncSheetsNow(next)
+        return next
+      })
+    },
+    [syncSheetsNow],
+  )
 
-  const createProgram = useCallback((name: string) => {
-    const program = createBlankProgram(name)
-    setData((prev) => ({
-      ...prev,
-      customPrograms: [...prev.customPrograms, program],
-      activeProgramId: program.id,
-    }))
-    return program
-  }, [])
+  const createProgram = useCallback(
+    (name: string) => {
+      const program = createBlankProgram(name)
+      setData((prev) => {
+        const next: AppData = {
+          ...prev,
+          customPrograms: [...prev.customPrograms, program],
+          activeProgramId: program.id,
+        }
+        syncSheetsNow(next)
+        return next
+      })
+      return program
+    },
+    [syncSheetsNow],
+  )
 
-  const deleteProgram = useCallback((id: string) => {
-    setData((prev) => ({
-      ...prev,
-      customPrograms: prev.customPrograms.filter((p) => p.id !== id),
-      activeProgramId: prev.activeProgramId === id ? undefined : prev.activeProgramId,
-    }))
-  }, [])
+  const deleteProgram = useCallback(
+    (id: string) => {
+      setData((prev) => {
+        const next: AppData = {
+          ...prev,
+          customPrograms: prev.customPrograms.filter((p) => p.id !== id),
+          activeProgramId: prev.activeProgramId === id ? undefined : prev.activeProgramId,
+        }
+        syncSheetsNow(next)
+        return next
+      })
+    },
+    [syncSheetsNow],
+  )
 
   const updateProgramDay = useCallback((programId: string, day: ProgramDay) => {
     setData((prev) => ({
