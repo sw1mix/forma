@@ -19,7 +19,6 @@ import { formatKg } from '../lib/formulas'
 import { fetchBoard, sortBoardLifts, withDefaultSheets, type BoardLift } from '../lib/sheets'
 import { Crown } from './Crown'
 
-const ORDER = ['bench', 'squat', 'leg-press', 'seated-row']
 const LANE = ['#0d7a5f', '#0b1f1a', '#5a6f67', '#243832', '#6d8f78']
 const LIME = '#c6ef2a'
 
@@ -73,16 +72,71 @@ function NameTick({
   )
 }
 
+function markKind(id: string) {
+  if (id === 'bench' || id === 'incline-bench') return 'barbell'
+  if (id === 'dumbbell-press') return 'dumbbell'
+  if (id === 'squat' || id === 'front-squat') return 'squat'
+  if (id === 'leg-press') return 'sled'
+  if (id === 'seated-row' || id === 'barbell-row' || id === 'db-row') return 'row'
+  if (id === 'lat-pulldown' || id === 'lat-pulldown-neutral' || id === 'pullup') return 'pulldown'
+  if (id === 'rdl' || id === 'deadlift' || id === 'hang-high-pull') return 'hinge'
+  if (id === 'leg-curl' || id === 'leg-ext') return 'knee'
+  if (id.includes('curl')) return 'curl'
+  if (id === 'triceps-pushdown' || id === 'skullcrushers') return 'pushdown'
+  if (id === 'ohp' || id === 'push-press') return 'overhead'
+  if (id.includes('raise') || id === 'face-pull') return 'raise'
+  if (id === 'pec-deck' || id === 'cable-fly') return 'fly'
+  if (id === 'chest-press-machine' || id === 'explosive-pushup') return 'press'
+  if (id === 'bulgarian-split' || id === 'lunges') return 'lunge'
+  if (id === 'calf-raise') return 'calf'
+  return 'core'
+}
+
 function LiftMark({ id }: { id: string }) {
-  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const }
+  const stroke = {
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  }
+  const kind = markKind(id)
   return (
     <svg className="lift-mark" viewBox="0 0 24 24" aria-hidden>
-      {id === 'squat' && <path {...common} d="M6 19l6-12 6 12M9 13h6" />}
-      {id === 'leg-press' && <path {...common} d="M5 16l7-8h7M12 8v10" />}
-      {id === 'seated-row' && <path {...common} d="M5 12h10M15 8l4 4-4 4" />}
-      {id !== 'squat' && id !== 'leg-press' && id !== 'seated-row' && (
-        <path {...common} d="M4 15h16M8 15V9M16 15V9" />
+      {kind === 'barbell' && (
+        <>
+          <path {...stroke} d="M3 12h18M6.5 9v6M17.5 9v6M3 10.2v3.6M21 10.2v3.6" />
+        </>
       )}
+      {kind === 'dumbbell' && (
+        <>
+          <path {...stroke} d="M3 12h6M15 12h6M5 9.5v5M7.5 9.5v5M16.5 9.5v5M19 9.5v5" />
+        </>
+      )}
+      {kind === 'squat' && (
+        <>
+          <path {...stroke} d="M8 6.5h8M12 6.5v4.5M7.5 19.5 12 11l4.5 8.5" />
+        </>
+      )}
+      {kind === 'sled' && <path {...stroke} d="M4 17.5 13 8h7M13 8v10" />}
+      {kind === 'row' && <path {...stroke} d="M3.5 12h11M12 8l5.5 4L12 16" />}
+      {kind === 'pulldown' && <path {...stroke} d="M7 5h10M12 5v8M8 11l4 5 4-5" />}
+      {kind === 'hinge' && <path {...stroke} d="M5 17h14M8 17v-3.5M16 17v-3.5M12 6.5v7" />}
+      {kind === 'curl' && <path {...stroke} d="M8 5.5v5.2c0 3.2 8 3.2 8 7.3" />}
+      {kind === 'pushdown' && <path {...stroke} d="M8.5 5h7M12 5v8M8 13.2 12 18l4-4.8" />}
+      {kind === 'overhead' && <path {...stroke} d="M8 6.5h8M12 6.5V12M8.5 19.5 12 12l3.5 7.5" />}
+      {kind === 'raise' && <path {...stroke} d="M12 20v-6M12 14 6 8M12 14l6-6" />}
+      {kind === 'fly' && (
+        <>
+          <path {...stroke} d="M12 14C10 8 6 8 4 12" />
+          <path {...stroke} d="M12 14c2-6 6-6 8-2" />
+        </>
+      )}
+      {kind === 'press' && <path {...stroke} d="M5 8h14M8 8v8h8V8" />}
+      {kind === 'knee' && <path {...stroke} d="M4 16h6l3.2-7 3 4.2H20" />}
+      {kind === 'lunge' && <path {...stroke} d="M8 19V11h7V6M15 11l4.5 8" />}
+      {kind === 'calf' && <path {...stroke} d="M7 18.5h10M12 18.5V9M9 12l3-3.5L15 12" />}
+      {kind === 'core' && <path {...stroke} d="M6.5 8h11M6.5 12h11M6.5 16h11" />}
     </svg>
   )
 }
@@ -105,6 +159,30 @@ function BarTip({
         {row.e1rm} кг · {row.weight}×{row.reps}
       </span>
     </div>
+  )
+}
+
+function ExerciseTick({
+  x = 0,
+  y = 0,
+  payload,
+}: {
+  x?: number
+  y?: number
+  payload?: { value?: string }
+}) {
+  const label = String(payload?.value ?? '')
+  return (
+    <text
+      x={x}
+      y={y + 6}
+      textAnchor="end"
+      fill="#243832"
+      fontSize={11}
+      transform={`rotate(-90 ${x} ${y + 6})`}
+    >
+      {label}
+    </text>
   )
 }
 
@@ -215,25 +293,20 @@ export function Hall() {
     }
   }, [data.sheets?.token, data.sheets?.profile])
 
-  const featured = useMemo(
-    () => (lifts ?? []).filter((lift) => ORDER.includes(lift.exerciseId)),
-    [lifts],
-  )
-
   const names = useMemo(() => {
     const set = new Set<string>()
-    featured.forEach((lift) => lift.rows.forEach((row) => set.add(row.name)))
+    lifts?.forEach((lift) => lift.rows.forEach((row) => set.add(row.name)))
     return [...set]
-  }, [featured])
+  }, [lifts])
 
   const champion = useMemo(() => {
-    const tops = featured.map((lift) => lift.rows[0]).filter((row) => row)
+    const tops = (lifts ?? []).map((lift) => lift.rows[0]).filter((row) => row)
     tops.sort((a, b) => b.e1rm - a.e1rm)
     return tops[0]?.name ?? ''
-  }, [featured])
+  }, [lifts])
 
   const overlay = useMemo(() => {
-    return featured.map((lift) => {
+    return (lifts ?? []).map((lift) => {
       const point: Record<string, string | number | null> = {
         exercise: exerciseName(data.exercises, lift.exerciseId),
       }
@@ -242,7 +315,7 @@ export function Hall() {
       }
       return point
     })
-  }, [featured, names, data.exercises])
+  }, [lifts, names, data.exercises])
 
   const colorOf = (name: string) => {
     if (name === champion) return LIME
@@ -290,15 +363,16 @@ export function Hall() {
                 ))}
               </ul>
               <div className="chart-wrap">
-                <ResponsiveContainer width="100%" height={280}>
-                  <LineChart data={overlay} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
+                <ResponsiveContainer width="100%" height={460}>
+                  <LineChart data={overlay} margin={{ top: 12, right: 12, left: 0, bottom: 4 }}>
                     <CartesianGrid stroke="rgba(11,31,26,0.08)" vertical={false} />
                     <XAxis
                       dataKey="exercise"
-                      tick={{ fill: '#243832', fontSize: 11 }}
+                      tick={<ExerciseTick />}
                       axisLine={false}
                       tickLine={false}
                       interval={0}
+                      height={168}
                     />
                     <YAxis
                       tick={{ fill: '#243832', fontSize: 12 }}
@@ -310,7 +384,7 @@ export function Hall() {
                     {names.map((name) => (
                       <Line
                         key={name}
-                        type="monotone"
+                        type="linear"
                         dataKey={name}
                         stroke={colorOf(name)}
                         strokeWidth={name === champion ? 3.5 : 2}

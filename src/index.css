@@ -393,9 +393,14 @@ button {
 }
 
 .lift-mark {
-  width: 18px;
-  height: 18px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: rgba(184, 240, 0, 0.55);
+  color: #0b1f1a;
 }
 
 .arena-tip {
