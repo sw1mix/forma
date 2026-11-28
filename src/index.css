@@ -264,8 +264,20 @@ button {
   color: var(--muted);
 }
 
-.arena-picks {
-  flex-wrap: wrap;
+.arena-grid {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.arena-grid .panel {
+  min-width: 0;
+}
+
+@media (min-width: 720px) {
+  .arena-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .arena-legend {

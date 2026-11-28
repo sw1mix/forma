@@ -45,21 +45,21 @@ export function Home() {
         <div className="hero__glow" aria-hidden />
         <p className="hero__brand">FORMA</p>
         <h1 className="hero__title">Дневник силы</h1>
-        <p className="hero__lead">
-          {who ? `${who}. ` : ''}
-          {activeProgram
-            ? `Сейчас качаешь «${activeProgram.shortName}» — веса пишутся в твой лист, даже если протокол чужой.`
-            : 'Выбери любой протокол. История и тоннаж — твои, не общие.'}
-        </p>
+        <p className="hero__lead">{who || 'Выбери протокол'}</p>
         <div className="hero__actions">
-          {activeProgram && nextDay ? (
+          {activeProgram ? (
             <>
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => startProgramDay(activeProgram.id, nextDay.id)}
-              >
-                Старт: {nextDay.accent}
+              {nextDay && (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => startProgramDay(activeProgram.id, nextDay.id)}
+                >
+                  Старт: {nextDay.accent}
+                </button>
+              )}
+              <button type="button" className="btn btn--ghost" onClick={startFreeInProtocol}>
+                Свободная тренировка
               </button>
               <button type="button" className="btn btn--ghost" onClick={() => setView('programs')}>
                 Дни протокола
@@ -72,30 +72,6 @@ export function Home() {
           )}
         </div>
       </header>
-
-      {!activeProgram && (
-        <section className="panel">
-          <p className="empty" style={{ paddingTop: 6 }}>
-            Без активного протокола сводка пустая. Артём может качать Cookie Саши — прогресс всё
-            равно останется в листе Артёма.
-          </p>
-        </section>
-      )}
-
-      {activeProgram && (
-        <section className="panel active-chip">
-          <div className="panel__head">
-            <h2>{activeProgram.shortName}</h2>
-            <button type="button" className="link" onClick={startFreeInProtocol}>
-              Свободная тренировка
-            </button>
-          </div>
-          <p className="muted" style={{ margin: 0 }}>
-            «Свободная» — разовый день внутри этого протокола, без шаблона упражнений. Отдельная
-            «пустая тренировка вне протокола» больше не нужна.
-          </p>
-        </section>
-      )}
 
       <section className="panel home-programs">
         <div className="panel__head">
