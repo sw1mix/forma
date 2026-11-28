@@ -16,11 +16,10 @@ import {
 import { useStore } from '../store'
 import { exerciseName } from '../lib/stats'
 import { formatKg } from '../lib/formulas'
-import { fetchBoard, sortBoardLifts, withDefaultSheets, type BoardLift } from '../lib/sheets'
+import { fetchBoard, mergeMyLifts, sortBoardLifts, withDefaultSheets, type BoardLift } from '../lib/sheets'
 import { Crown } from './Crown'
 
-const LANE = ['#0d7a5f', '#0b1f1a', '#5a6f67', '#243832', '#6d8f78']
-const LIME = '#c6ef2a'
+const PEOPLE = ['#c6ef2a', '#128a9b', '#e07a3d', '#5b4b8a', '#d94f70', '#0b1f1a']
 
 function usable(lifts: BoardLift[]): BoardLift[] {
   return sortBoardLifts(
@@ -208,14 +207,45 @@ function LineTip({
   )
 }
 
+function Mark({
+  cx,
+  cy,
+  fill,
+  kind,
+}: {
+  cx?: number
+  cy?: number
+  fill?: string
+  kind: number
+}) {
+  if (typeof cx !== 'number' || typeof cy !== 'number') return <g />
+  const ink = fill || '#0b1f1a'
+  if (kind % 3 === 1) {
+    return <rect x={cx - 4.5} y={cy - 4.5} width={9} height={9} rx={1.5} fill={ink} stroke="#fff" strokeWidth={1.6} />
+  }
+  if (kind % 3 === 2) {
+    return (
+      <polygon
+        points={`${cx},${cy - 6} ${cx + 5.5},${cy + 4.5} ${cx - 5.5},${cy + 4.5}`}
+        fill={ink}
+        stroke="#fff"
+        strokeWidth={1.6}
+      />
+    )
+  }
+  return <circle cx={cx} cy={cy} r={5} fill={ink} stroke="#fff" strokeWidth={1.6} />
+}
+
 function LiftChart({
   title,
   exerciseId,
   rows,
+  colorFor,
 }: {
   title: string
   exerciseId: string
   rows: BoardLift['rows']
+  colorFor: (name: string) => string
 }) {
   const leader = rows[0]
   const ranked = rows.map((row, index) => ({
@@ -251,10 +281,10 @@ function LiftChart({
               tickLine={false}
             />
             <Tooltip cursor={{ fill: 'rgba(184,240,0,0.16)' }} content={<BarTip />} />
-            {leader && <ReferenceLine x={leader.e1rm} stroke={LIME} strokeWidth={4} />}
+            {leader && <ReferenceLine x={leader.e1rm} stroke={colorFor(leader.name)} strokeWidth={4} />}
             <Bar dataKey="e1rm" radius={[0, 8, 8, 0]} barSize={16}>
               {ranked.map((row) => (
-                <Cell key={row.name} fill={row.name === leader?.name ? LIME : '#0d7a5f'} />
+                <Cell key={row.name} fill={colorFor(row.name)} />
               ))}
               <LabelList dataKey="mark" position="right" fill="#0b1f1a" fontSize={12} />
             </Bar>
@@ -293,20 +323,26 @@ export function Hall() {
     }
   }, [data.sheets?.token, data.sheets?.profile])
 
+  const shown = useMemo(
+    () => (lifts ? mergeMyLifts(lifts, data.workouts, data.sheets?.profile ?? '') : null),
+    [lifts, data.workouts, data.sheets?.profile],
+  )
+
   const names = useMemo(() => {
     const set = new Set<string>()
-    lifts?.forEach((lift) => lift.rows.forEach((row) => set.add(row.name)))
-    return [...set]
-  }, [lifts])
+    shown?.forEach((lift) => lift.rows.forEach((row) => set.add(row.name)))
+    const me = data.sheets?.profile?.trim() ?? ''
+    return [...set].sort((a, b) => {
+      if (a === me) return -1
+      if (b === me) return 1
+      return a.localeCompare(b, 'ru')
+    })
+  }, [shown, data.sheets?.profile])
 
-  const champion = useMemo(() => {
-    const tops = (lifts ?? []).map((lift) => lift.rows[0]).filter((row) => row)
-    tops.sort((a, b) => b.e1rm - a.e1rm)
-    return tops[0]?.name ?? ''
-  }, [lifts])
+  const colorFor = (name: string) => PEOPLE[Math.max(0, names.indexOf(name)) % PEOPLE.length]
 
   const overlay = useMemo(() => {
-    return (lifts ?? []).map((lift) => {
+    return (shown ?? []).map((lift) => {
       const point: Record<string, string | number | null> = {
         exercise: exerciseName(data.exercises, lift.exerciseId),
       }
@@ -315,13 +351,7 @@ export function Hall() {
       }
       return point
     })
-  }, [lifts, names, data.exercises])
-
-  const colorOf = (name: string) => {
-    if (name === champion) return LIME
-    const idx = names.filter((n) => n !== champion).indexOf(name)
-    return LANE[idx % LANE.length]
-  }
+  }, [shown, names, data.exercises])
 
   return (
     <div className="page page--arena">
@@ -329,22 +359,23 @@ export function Hall() {
         <div>
           <h1>Зал</h1>
           <p className="muted" style={{ margin: '4px 0 0' }}>
-            Жёлто-зелёная линия — чей максимум выше в этом упражнении.
+            Свой цвет и своя точка у каждого. Корона — кто выше в упражнении.
           </p>
         </div>
       </header>
 
-      {lifts === null || lifts.length === 0 ? (
+      {shown === null || shown.length === 0 ? (
         <p className="empty">{msg}</p>
       ) : (
         <>
           <div className="arena-grid">
-            {lifts.map((lift) => (
+            {shown.map((lift) => (
               <LiftChart
                 key={lift.exerciseId}
                 exerciseId={lift.exerciseId}
                 title={exerciseName(data.exercises, lift.exerciseId)}
                 rows={lift.rows}
+                colorFor={colorFor}
               />
             ))}
           </div>
@@ -355,9 +386,9 @@ export function Hall() {
                 <h2>Все вместе</h2>
               </div>
               <ul className="arena-legend">
-                {names.map((name) => (
+                {names.map((name, index) => (
                   <li key={name}>
-                    <i style={{ background: colorOf(name) }} />
+                    <i className={`arena-legend__mark arena-legend__mark--${index % 3}`} style={{ background: colorFor(name) }} />
                     {name}
                   </li>
                 ))}
@@ -381,14 +412,15 @@ export function Hall() {
                       width={40}
                     />
                     <Tooltip content={<LineTip />} />
-                    {names.map((name) => (
+                    {names.map((name, index) => (
                       <Line
                         key={name}
                         type="linear"
                         dataKey={name}
-                        stroke={colorOf(name)}
-                        strokeWidth={name === champion ? 3.5 : 2}
-                        dot={{ r: name === champion ? 5 : 3, strokeWidth: 0, fill: colorOf(name) }}
+                        stroke={colorFor(name)}
+                        strokeWidth={2.5}
+                        dot={<Mark kind={index} fill={colorFor(name)} />}
+                        activeDot={<Mark kind={index} fill={colorFor(name)} />}
                         connectNulls
                       />
                     ))}

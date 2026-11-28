@@ -220,12 +220,12 @@ button {
 .home-spotlights {
   display: grid;
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
 }
 
 @media (min-width: 900px) {
   .home-spotlights {
-    grid-template-columns: 1.2fr 0.8fr;
+    grid-template-columns: 1fr 1fr;
   }
 }
 
@@ -455,9 +455,20 @@ button {
 }
 
 .arena-legend i {
-  width: 14px;
-  height: 4px;
-  border-radius: 99px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.arena-legend__mark--1 {
+  border-radius: 2px;
+}
+
+.arena-legend__mark--2 {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  transform: rotate(45deg);
 }
 
 .board {

@@ -2,6 +2,7 @@ import type { AppData, SheetsConfig, Workout } from '../types'
 import { FORMA_SHEETS_URL } from './config'
 import { DEFAULT_EXERCISES } from './exercises'
 import { PROGRAMS, type Program } from './programs'
+import { computePRs } from './stats'
 
 /** Лимит GET+b64: браузеры/прокси режут длинный URL. Держим запас. */
 const MAX_B64 = 10000
@@ -306,6 +307,45 @@ export function sortBoardLifts<T extends { exerciseId: string }>(lifts: T[]): T[
     return 100 + (catalog === -1 ? 400 : catalog)
   }
   return [...lifts].sort((a, b) => rank(a.exerciseId) - rank(b.exerciseId))
+}
+
+const SKIP_BOARD = new Set([
+  'standing-vj',
+  'approach-jump',
+  'squat-jump',
+  'box-jump',
+  'bike-sprint',
+  'high-knees',
+  'plank',
+])
+
+/** Свои максимумы из дневника, который человек видит у себя. Таблица может их ещё не отдать. */
+export function mergeMyLifts(lifts: BoardLift[], workouts: Workout[], myName: string): BoardLift[] {
+  const name = myName.trim()
+  if (!name || name === 'Без имени') return sortBoardLifts(lifts)
+  const mine = [...computePRs(workouts).values()].filter(
+    (pr) => pr.weight > 0 && pr.e1rm > 0 && !SKIP_BOARD.has(pr.exerciseId),
+  )
+  const map = new Map(lifts.map((lift) => [lift.exerciseId, lift.rows.filter((row) => row.name !== name)]))
+  for (const pr of mine) {
+    const rows = map.get(pr.exerciseId) ?? []
+    rows.push({
+      name,
+      me: true,
+      e1rm: Math.round(pr.e1rm),
+      weight: pr.weight,
+      reps: pr.reps,
+    })
+    map.set(pr.exerciseId, rows)
+  }
+  return sortBoardLifts(
+    [...map.entries()]
+      .filter(([, rows]) => rows.some((row) => row.e1rm > 0))
+      .map(([exerciseId, rows]) => ({
+        exerciseId,
+        rows: [...rows].sort((a, b) => b.e1rm - a.e1rm),
+      })),
+  )
 }
 
 export async function fetchBoard(

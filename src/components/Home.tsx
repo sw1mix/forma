@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import { useStore } from '../store'
@@ -12,7 +12,7 @@ import {
   weekVolume,
   workoutsThisWeek,
 } from '../lib/stats'
-import { fetchBoard, sortBoardLifts, withDefaultSheets, type BoardLift } from '../lib/sheets'
+import { fetchBoard, mergeMyLifts, sortBoardLifts, withDefaultSheets, type BoardLift } from '../lib/sheets'
 import { Crown } from './Crown'
 
 export function Home() {
@@ -32,7 +32,7 @@ export function Home() {
   const weekCount = workoutsThisWeek(scopedWorkouts)
   const prs = recentPRs(scopedWorkouts, 45).slice(0, 4)
   const best = [...computePRs(scopedWorkouts).values()].sort((a, b) => b.e1rm - a.e1rm)[0]
-  const [leaders, setLeaders] = useState<BoardLift[] | null>(null)
+  const [remote, setRemote] = useState<BoardLift[] | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -40,7 +40,7 @@ export function Home() {
     if (!cfg.token) return
     void fetchBoard(cfg).then((r) => {
       if (cancelled || !r.ok) return
-      setLeaders(
+      setRemote(
         sortBoardLifts(
           r.lifts
             .map((lift) => ({
@@ -55,6 +55,11 @@ export function Home() {
       cancelled = true
     }
   }, [data.sheets?.token, data.sheets?.profile])
+
+  const leaders = useMemo(() => {
+    if (!remote) return null
+    return mergeMyLifts(remote, data.workouts, who ?? '').slice(0, 4)
+  }, [remote, data.workouts, who])
 
   const nextDay = activeProgram
     ? nextProgramDay(activeProgram, scopedWorkouts)
