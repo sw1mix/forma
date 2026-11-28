@@ -50,7 +50,7 @@ export function Nav() {
       {who && (
         <button type="button" className="nav__who" onClick={() => setView('settings')}>
           <AvatarFace src={data.sheets?.avatar} name={who} />
-          {who}
+          <span className="nav__who-name">{who}</span>
         </button>
       )}
     </nav>

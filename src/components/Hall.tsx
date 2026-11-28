@@ -94,6 +94,7 @@ function NameTick({
   leader,
   avatarFor,
   salt,
+  phone,
 }: {
   x?: number
   y?: number
@@ -101,12 +102,14 @@ function NameTick({
   leader?: string
   avatarFor?: (name: string) => string | undefined
   salt?: string
+  phone?: boolean
 }) {
   const name = String(payload?.value ?? '')
   const lead = name === leader && name.length > 0
   const src = avatarFor?.(name)
-  const textW = Math.min(78, Math.max(28, name.length * 7.6))
-  const face = -23 - textW
+  const textW = Math.min(phone ? 64 : 78, Math.max(phone ? 24 : 28, name.length * (phone ? 6.6 : 7.6)))
+  const face = (phone ? -18 : -23) - textW
+  const radius = phone ? 8 : 9
   const letter = (name || '?').trim().slice(0, 1).toUpperCase()
   const clip = clipKey(salt || 'lift', name)
   return (
@@ -115,22 +118,22 @@ function NameTick({
         <>
           <defs>
             <clipPath id={clip}>
-              <circle cx={face} cy={0} r={9} />
+              <circle cx={face} cy={0} r={radius} />
             </clipPath>
           </defs>
           <image
             href={src}
-            x={face - 9}
-            y={-9}
-            width={18}
-            height={18}
+            x={face - radius}
+            y={-radius}
+            width={radius * 2}
+            height={radius * 2}
             clipPath={`url(#${clip})`}
             preserveAspectRatio="xMidYMid slice"
           />
         </>
       ) : (
         <>
-          <circle cx={face} cy={0} r={9} fill="#0b1f1a" />
+          <circle cx={face} cy={0} r={radius} fill="#0b1f1a" />
           <text
             x={face}
             y={3.5}
@@ -143,7 +146,7 @@ function NameTick({
           </text>
         </>
       )}
-      <circle cx={face} cy={0} r={9} fill="none" stroke="rgba(11,31,26,0.18)" />
+      <circle cx={face} cy={0} r={radius} fill="none" stroke="rgba(11,31,26,0.18)" />
       {lead && (
         <svg x={face - 12} y={-20} width={13} height={13} viewBox="0 0 24 24" aria-hidden>
           <path
@@ -152,7 +155,7 @@ function NameTick({
           />
         </svg>
       )}
-      <text x={-8} dy={4} textAnchor="end" fill="#0b1f1a" fontSize={13} fontWeight={700}>
+      <text x={phone ? -4 : -8} dy={4} textAnchor="end" fill="#0b1f1a" fontSize={phone ? 12 : 13} fontWeight={700}>
         {name}
       </text>
     </g>
@@ -184,20 +187,22 @@ function ExerciseTick({
   x = 0,
   y = 0,
   payload,
+  phone,
 }: {
   x?: number
   y?: number
   payload?: { value?: string }
+  phone?: boolean
 }) {
   const label = String(payload?.value ?? '')
   return (
     <text
       x={x}
-      y={y + 6}
+      y={y + 4}
       textAnchor="end"
       fill="#243832"
-      fontSize={11}
-      transform={`rotate(-90 ${x} ${y + 6})`}
+      fontSize={phone ? 10 : 11}
+      transform={`rotate(-90 ${x} ${y + 4})`}
     >
       {label}
     </text>
@@ -261,12 +266,14 @@ function LiftChart({
   rows,
   colorFor,
   avatarFor,
+  phone,
 }: {
   title: string
   exerciseId: string
   rows: BoardLift['rows']
   colorFor: (name: string) => string
   avatarFor: (name: string) => string | undefined
+  phone?: boolean
 }) {
   const leader = rows[0]
   const ranked = rows.map((row, index) => ({
@@ -290,15 +297,15 @@ function LiftChart({
         )}
       </div>
       <div className="chart-wrap">
-        <ResponsiveContainer width="100%" height={Math.max(148, rows.length * 48)}>
-          <BarChart data={ranked} layout="vertical" margin={{ top: 8, right: 56, left: 8, bottom: 0 }}>
+        <ResponsiveContainer width="100%" height={Math.max(phone ? 128 : 148, rows.length * (phone ? 42 : 48))}>
+          <BarChart data={ranked} layout="vertical" margin={{ top: 8, right: phone ? 40 : 56, left: 4, bottom: 0 }}>
             <CartesianGrid stroke="rgba(11,31,26,0.08)" horizontal={false} />
             <XAxis type="number" tick={{ fill: '#243832', fontSize: 12 }} axisLine={false} tickLine={false} />
             <YAxis
               type="category"
               dataKey="name"
-              width={136}
-              tick={<NameTick leader={leader?.name} avatarFor={avatarFor} salt={exerciseId} />}
+              width={phone ? 108 : 136}
+              tick={<NameTick leader={leader?.name} avatarFor={avatarFor} salt={exerciseId} phone={phone} />}
               axisLine={false}
               tickLine={false}
             />
@@ -308,7 +315,7 @@ function LiftChart({
               {ranked.map((row) => (
                 <Cell key={row.name} fill={colorFor(row.name)} />
               ))}
-              <LabelList dataKey="mark" position="right" fill="#0b1f1a" fontSize={12} />
+              <LabelList dataKey="mark" position="right" fill="#0b1f1a" fontSize={phone ? 11 : 12} />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -317,8 +324,20 @@ function LiftChart({
   )
 }
 
+function usePhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 720px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 720px)')
+    const onChange = () => setPhone(media.matches)
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [])
+  return phone
+}
+
 export function Hall() {
   const { data } = useStore()
+  const phone = usePhone()
   const [lifts, setLifts] = useState<BoardLift[] | null>(null)
   const [faces, setFaces] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState('Собираю зал…')
@@ -410,6 +429,7 @@ export function Hall() {
                 rows={lift.rows}
                 colorFor={colorFor}
                 avatarFor={avatarFor}
+                phone={phone}
               />
             ))}
           </div>
@@ -429,16 +449,16 @@ export function Hall() {
                 ))}
               </ul>
               <div className="chart-wrap">
-                <ResponsiveContainer width="100%" height={460}>
-                  <LineChart data={overlay} margin={{ top: 12, right: 12, left: 0, bottom: 4 }}>
+                <ResponsiveContainer width="100%" height={phone ? 360 : 460}>
+                  <LineChart data={overlay} margin={{ top: 12, right: 8, left: 0, bottom: 4 }}>
                     <CartesianGrid stroke="rgba(11,31,26,0.08)" vertical={false} />
                     <XAxis
                       dataKey="exercise"
-                      tick={<ExerciseTick />}
+                      tick={<ExerciseTick phone={phone} />}
                       axisLine={false}
                       tickLine={false}
                       interval={0}
-                      height={168}
+                      height={phone ? 128 : 168}
                     />
                     <YAxis
                       tick={{ fill: '#243832', fontSize: 12 }}
