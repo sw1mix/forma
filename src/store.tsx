@@ -96,7 +96,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.sheets?.webhookUrl])
 
-  const queueSheetsNow = useCallback((next: AppData) => {
+  const syncSheetsNow = useCallback((next: AppData) => {
     if (!next.sheets?.webhookUrl || !next.sheets.profile) return
     void pushToSheets(next.sheets, next).then((r) => {
       if (!r.ok) {
@@ -195,7 +195,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? prev.workouts.map((w) => (w.id === cleaned.id ? cleaned : w))
           : [cleaned, ...prev.workouts],
       }
-      queueSheetsNow(next)
+      syncSheetsNow(next)
       return next
     })
     setDraft(null)
