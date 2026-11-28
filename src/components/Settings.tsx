@@ -126,11 +126,13 @@ export function Settings() {
       {data.sheets?.role === 'owner' && (
       <section className="panel">
         <h2>Пригласить друга</h2>
-        <p className="muted">Сгенерируется код — скинь в личку. По нему он войдёт в свой лист.</p>
+        <p className="muted">
+          Имя можно не писать — он сам укажет при входе. Если напишешь, подставится подсказкой.
+        </p>
         <div className="inline-form" style={{ marginTop: 10 }}>
           <input
             className="input"
-            placeholder="Имя, например Лена"
+            placeholder="Имя, необязательно"
             value={friend}
             onChange={(e) => setFriend(e.target.value)}
           />
@@ -138,13 +140,7 @@ export function Settings() {
             type="button"
             className="btn btn--primary"
             disabled={busy}
-            onClick={() => {
-              if (!friend.trim()) {
-                setMsg('Напиши имя')
-                return
-              }
-              void run(() => inviteFriend(friend.trim()))
-            }}
+            onClick={() => void run(() => inviteFriend(friend.trim()))}
           >
             Выдать код
           </button>

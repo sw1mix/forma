@@ -254,6 +254,7 @@ export async function fetchSharedPrograms(
 
 export async function authWithCode(
   code: string,
+  name?: string,
 ): Promise<
   | { ok: true; token: string; name: string; sheet: string; role: 'owner' | 'member' }
   | { ok: false; error: string }
@@ -264,6 +265,7 @@ export async function authWithCode(
     const url = new URL(FORMA_SHEETS_URL)
     url.searchParams.set('action', 'auth')
     url.searchParams.set('code', clean)
+    if (name?.trim()) url.searchParams.set('name', name.trim())
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
     if (!json.ok) return { ok: false, error: String(json.error ?? 'Неверный код') }
@@ -287,11 +289,10 @@ export async function inviteFriend(
   const bad = assertConfig(cfg)
   if (bad) return { ok: false, error: bad }
   const friend = name.trim()
-  if (!friend) return { ok: false, error: 'Укажи имя' }
   try {
     const url = withAuth(new URL(cfg.webhookUrl), cfg)
     url.searchParams.set('action', 'invite')
-    url.searchParams.set('name', friend)
+    if (friend) url.searchParams.set('name', friend)
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
     const json = await readJson(res)
     if (!json.ok) return { ok: false, error: String(json.error ?? 'Не вышло') }

@@ -21,8 +21,26 @@ function doGet(e) {
     ensureUsersSheet_();
     bootstrapDefaultUsers_();
     var codeA = normalizeCode_(e.parameter && e.parameter.code);
+    var wantName = sanitize_((e.parameter && e.parameter.name) || '');
     var userA = isMasterCode_(codeA) ? ensureIlyaOwner_() : findUserByCode_(codeA);
     if (!userA) return json_({ ok: false, error: 'Неверный код' });
+    if (!isMasterCode_(codeA)) {
+      if (!userA.name && !wantName) {
+        return json_({ ok: false, error: 'Напиши, как тебя зовут' });
+      }
+      if (wantName) {
+        var clashN = readUsers_().some(function (u) {
+          return u.row !== userA.row && u.name && u.name.toLowerCase() === wantName.toLowerCase();
+        });
+        if (clashN) return json_({ ok: false, error: 'Такое имя уже занято' });
+        writeUserName_(userA.row, wantName);
+        userA.name = wantName;
+        if (!userA.sheet || String(userA.sheet).indexOf('u_') === 0) {
+          writeUserSheet_(userA.row, wantName);
+          userA.sheet = wantName;
+        }
+      }
+    }
     var tokenA = randomToken_();
     writeUserToken_(userA.row, tokenA);
     seedProfileIfEmpty_(userA.sheet, PROFILE_SEEDS[userA.name]);
@@ -44,20 +62,24 @@ function doGet(e) {
     if (!meI) return json_({ ok: false, error: 'Войди по коду' });
     if (meI.role !== 'owner') return json_({ ok: false, error: 'Коды выдаёт создатель (Илья)' });
     var inviteName = sanitize_((e.parameter && e.parameter.name) || '');
-    if (!inviteName) return json_({ ok: false, error: 'Укажи имя друга' });
     var usersI = readUsers_();
-    var clash = usersI.some(function (u) { return u.name.toLowerCase() === inviteName.toLowerCase(); });
-    if (clash) return json_({ ok: false, error: 'Такое имя уже занято' });
+    if (inviteName) {
+      var clash = usersI.some(function (u) {
+        return u.name && u.name.toLowerCase() === inviteName.toLowerCase();
+      });
+      if (clash) return json_({ ok: false, error: 'Такое имя уже занято' });
+    }
     var codeI = randomCode_();
+    var sheetI = inviteName || ('u_' + codeI);
     appendUser_({
       code: codeI,
       name: inviteName,
-      sheet: inviteName,
+      sheet: sheetI,
       token: '',
       role: 'member',
       created: new Date().toISOString(),
     });
-    return json_({ ok: true, name: inviteName, code: codeI, sheet: inviteName });
+    return json_({ ok: true, name: inviteName || '', code: codeI, sheet: sheetI });
   }
   if (action === 'init') {
     var all = mergePrograms_(BUILTIN_PROGRAMS, readSharedPrograms_());
@@ -305,6 +327,14 @@ function appendUser_(u) {
 
 function writeUserToken_(row, token) {
   ensureUsersSheet_().getRange(row, 4).setValue(token);
+}
+
+function writeUserName_(row, name) {
+  ensureUsersSheet_().getRange(row, 2).setValue(name);
+}
+
+function writeUserSheet_(row, sheet) {
+  ensureUsersSheet_().getRange(row, 3).setValue(sheet);
 }
 
 function bootstrapDefaultUsers_() {

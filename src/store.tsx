@@ -66,7 +66,7 @@ interface Store {
   createProgram: (name: string) => Program
   updateProgramDay: (programId: string, day: ProgramDay) => void
   setSheetsConfig: (sheets: SheetsConfig | undefined) => void
-  loginWithCode: (code: string) => Promise<string>
+  loginWithCode: (code: string, name?: string) => Promise<string>
   logout: () => void
   inviteFriend: (name: string) => Promise<string>
   chooseProfile: (name: string) => Promise<string>
@@ -442,8 +442,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 
   const loginWithCode = useCallback(
-    async (code: string) => {
-      const r = await authWithCode(code)
+    async (code: string, name?: string) => {
+      const r = await authWithCode(code, name)
       if (!r.ok) return 'Не вошло: ' + r.error
       if (!r.token) return 'Сервер не выдал сессию. Обнови развёртывание Apps Script.'
       return hydrateUser(r.name, r.token, r.role)
@@ -462,7 +462,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const cfg = withDefaultSheets(data.sheets)
       const r = await inviteFriendRemote(cfg, name)
       if (!r.ok) return 'Не вышло: ' + r.error
-      return `Код для «${r.name}»: ${r.code}. Скинь в личку — это его вход.`
+      return r.name
+        ? `Код для «${r.name}»: ${r.code}. Скинь в личку — имя он может сменить при входе.`
+        : `Код: ${r.code}. Скинь в личку — имя напишет сам на экране входа.`
     },
     [data.sheets],
   )
