@@ -79,4 +79,5 @@ export type View =
   | 'history'
   | 'progress'
   | 'records'
+  | 'hall'
   | 'settings'

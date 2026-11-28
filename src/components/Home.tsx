@@ -4,6 +4,7 @@ import { useStore } from '../store'
 import { formatKg } from '../lib/formulas'
 import { nextProgramDay } from '../lib/programs'
 import {
+  computePRs,
   exerciseName,
   recentPRs,
   trainingStreak,
@@ -29,6 +30,7 @@ export function Home() {
   const weekVol = weekVolume(scopedWorkouts)
   const weekCount = workoutsThisWeek(scopedWorkouts)
   const prs = recentPRs(scopedWorkouts, 45).slice(0, 4)
+  const best = [...computePRs(scopedWorkouts).values()].sort((a, b) => b.e1rm - a.e1rm)[0]
   const latest = [...scopedWorkouts]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 3)
@@ -163,11 +165,22 @@ export function Home() {
         </article>
       </section>
 
+      {best && activeProgram && (
+        <button type="button" className="home-record" onClick={() => setView('records')}>
+          <span>Твой рекорд</span>
+          <strong>{exerciseName(data.exercises, best.exerciseId)}</strong>
+          <em>{formatKg(best.e1rm, 0)}</em>
+          <span>
+            подход {best.weight}×{best.reps}
+          </span>
+        </button>
+      )}
+
       <section className="panel">
         <div className="panel__head">
           <h2>Недавние рекорды</h2>
           <button type="button" className="link" onClick={() => setView('records')}>
-            Все
+            Все рекорды
           </button>
         </div>
         {!activeProgram ? (

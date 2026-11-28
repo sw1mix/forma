@@ -12,6 +12,7 @@ import { StoreProvider, useStore } from './store'
 const Progress = lazy(() =>
   import('./components/Progress').then((m) => ({ default: m.Progress })),
 )
+const Hall = lazy(() => import('./components/Hall').then((m) => ({ default: m.Hall })))
 
 function Views() {
   const { view } = useStore()
@@ -28,6 +29,11 @@ function Views() {
         </Suspense>
       )}
       {view === 'records' && <Records />}
+      {view === 'hall' && (
+        <Suspense fallback={<p className="empty">Загрузка зала…</p>}>
+          <Hall />
+        </Suspense>
+      )}
       {view === 'settings' && <Settings />}
     </main>
   )

@@ -9,6 +9,7 @@ const ITEMS: { id: View; label: string }[] = [
   { id: 'history', label: 'История' },
   { id: 'progress', label: 'Прогресс' },
   { id: 'records', label: 'Рекорды' },
+  { id: 'hall', label: 'Зал' },
   { id: 'settings', label: 'Ещё' },
 ]
 

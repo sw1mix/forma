@@ -187,6 +187,110 @@ button {
   color: var(--ink-soft);
 }
 
+.home-record {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  border: 0;
+  border-radius: calc(var(--radius) + 4px);
+  padding: 18px 20px;
+  background:
+    linear-gradient(145deg, rgba(11, 31, 26, 0.94), rgba(13, 122, 95, 0.82)),
+    radial-gradient(circle at 90% 0%, rgba(184, 240, 0, 0.45), transparent 42%);
+  color: #f4faf7;
+  box-shadow: var(--shadow);
+}
+
+.home-record span {
+  color: rgba(244, 250, 247, 0.72);
+  font-size: 0.92rem;
+}
+
+.home-record strong {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.home-record em {
+  font-style: normal;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.4rem, 7vw, 3.4rem);
+  letter-spacing: -0.04em;
+  color: var(--lime);
+  line-height: 0.95;
+}
+
+.page--arena {
+  position: relative;
+}
+
+.page--arena::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: -16px;
+  right: -16px;
+  top: -8px;
+  height: 340px;
+  border-radius: 28px;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(184, 240, 0, 0.28), rgba(184, 240, 0, 0) 72%),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 56px,
+      rgba(11, 31, 26, 0.07) 56px 58px
+    );
+}
+
+.arena-board {
+  background:
+    linear-gradient(165deg, rgba(198, 239, 42, 0.28), rgba(247, 250, 248, 0.92) 46%),
+    var(--surface-strong);
+  border-color: rgba(143, 188, 0, 0.45);
+}
+
+.arena-leader {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.arena-leader span {
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.arena-picks {
+  flex-wrap: wrap;
+}
+
+.arena-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.arena-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.arena-legend i {
+  width: 14px;
+  height: 4px;
+  border-radius: 99px;
+}
+
 .board {
   list-style: none;
   margin: 14px 0 0;
@@ -275,6 +379,21 @@ button {
   scrollbar-width: none;
   min-width: 0;
   flex: 1;
+}
+
+@media (max-width: 1040px) {
+  .nav {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    background: #d9e4de;
+  }
+
+  .nav__list {
+    order: 3;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
 }
 
 .nav__list::-webkit-scrollbar {
