@@ -343,8 +343,8 @@ function writeUserSheet_(row, sheet) {
 
 var FRIEND_ACCOUNTS = [
   { name: 'Илья', code: '', role: 'owner' },
-  { name: 'Саша', code: 'PECHENIKO', role: 'member' },
-  { name: 'Артём', code: 'HOGRIDER', role: 'member' },
+  { name: 'Саша', code: 'PE4EN1K0', role: 'member' },
+  { name: 'Артём', code: 'HOG-RIDER', role: 'member' },
   { name: 'Дима', code: 'GORILLA', role: 'member' },
   { name: 'Паша', code: 'PUFIK', role: 'member' },
   { name: 'Алёна', code: 'WERMUTCH', role: 'member' },
@@ -358,14 +358,14 @@ function bootstrapDefaultUsers_() {
     var code = d.code ? normalizeCode_(d.code) : '';
     var cur = byName[d.name];
     if (cur) {
-      if (code && cur.code !== code) sh.getRange(cur.row, 1).setValue(code);
+      if (code && cur.code !== code) sh.getRange(cur.row, 1).setValue(d.code);
       if (d.role && cur.role !== d.role && d.name === 'Илья') {
         sh.getRange(cur.row, 5).setValue(d.role);
       }
       return;
     }
     appendUser_({
-      code: code || randomCode_(),
+      code: d.code || randomCode_(),
       name: d.name,
       sheet: d.name,
       token: '',

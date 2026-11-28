@@ -46,10 +46,12 @@ function Shell() {
   }
 
   return (
-    <div className="app">
+    <>
       <Nav />
-      <Views />
-    </div>
+      <div className="app">
+        <Views />
+      </div>
+    </>
   )
 }
 
