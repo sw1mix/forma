@@ -155,6 +155,12 @@ button {
   font-size: 1.6rem;
 }
 
+.avatar--sm {
+  width: 18px;
+  height: 18px;
+  font-size: 0.62rem;
+}
+
 .avatar-row {
   display: flex;
   gap: 14px;
@@ -396,8 +402,9 @@ button {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  padding: 4px;
-  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 8px;
   background: rgba(184, 240, 0, 0.55);
   color: #0b1f1a;

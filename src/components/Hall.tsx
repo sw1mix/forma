@@ -13,10 +13,23 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import {
+  ArrowBigDown,
+  ArrowDownToLine,
+  BicepsFlexed,
+  Dumbbell,
+  Footprints,
+  GalleryVertical,
+  PersonStanding,
+  StretchHorizontal,
+  Weight,
+  type LucideIcon,
+} from 'lucide-react'
 import { useStore } from '../store'
 import { exerciseName } from '../lib/stats'
 import { formatKg } from '../lib/formulas'
 import { fetchBoard, mergeMyLifts, sortBoardLifts, withDefaultSheets, type BoardLift } from '../lib/sheets'
+import { AvatarFace } from './AvatarFace'
 import { Crown } from './Crown'
 
 const PEOPLE = ['#c6ef2a', '#128a9b', '#e07a3d', '#5b4b8a', '#d94f70', '#0b1f1a']
@@ -34,109 +47,115 @@ function usable(lifts: BoardLift[]): BoardLift[] {
   )
 }
 
+function iconFor(id: string): LucideIcon {
+  if (id === 'squat' || id === 'front-squat' || id === 'bulgarian-split' || id === 'lunges') return PersonStanding
+  if (id === 'leg-press' || id === 'leg-curl' || id === 'leg-ext' || id === 'calf-raise') return Footprints
+  if (id === 'seated-row' || id === 'barbell-row' || id === 'db-row' || id === 'face-pull' || id.includes('raise')) {
+    return StretchHorizontal
+  }
+  if (id === 'lat-pulldown' || id === 'lat-pulldown-neutral' || id === 'pullup') return ArrowDownToLine
+  if (id === 'rdl' || id === 'deadlift' || id === 'hang-high-pull') return Weight
+  if (id === 'triceps-pushdown' || id === 'skullcrushers') return ArrowBigDown
+  if (id.includes('curl')) return BicepsFlexed
+  if (
+    id === 'abs' ||
+    id === 'cable-crunch' ||
+    id === 'hanging-leg-raise' ||
+    id === 'pallof' ||
+    id === 'dead-bug' ||
+    id === 'medball-toss' ||
+    id === 'plank'
+  ) {
+    return GalleryVertical
+  }
+  return Dumbbell
+}
+
+function LiftMark({ id }: { id: string }) {
+  const Icon = iconFor(id)
+  return (
+    <span className="lift-mark" aria-hidden>
+      <Icon size={16} strokeWidth={2.25} />
+    </span>
+  )
+}
+
+function clipKey(salt: string, name: string) {
+  let hash = 0
+  const raw = `${salt}:${name}`
+  for (let i = 0; i < raw.length; i++) hash = (hash * 33 + raw.charCodeAt(i)) >>> 0
+  return `av${hash.toString(36)}`
+}
+
 function NameTick({
   x = 0,
   y = 0,
   payload,
   leader,
+  avatarFor,
+  salt,
 }: {
   x?: number
   y?: number
   payload?: { value?: string }
   leader?: string
+  avatarFor?: (name: string) => string | undefined
+  salt?: string
 }) {
   const name = String(payload?.value ?? '')
   const lead = name === leader && name.length > 0
+  const src = avatarFor?.(name)
+  const textW = Math.min(78, Math.max(28, name.length * 7.6))
+  const face = -23 - textW
+  const letter = (name || '?').trim().slice(0, 1).toUpperCase()
+  const clip = clipKey(salt || 'lift', name)
   return (
     <g transform={`translate(${x},${y})`}>
+      {src ? (
+        <>
+          <defs>
+            <clipPath id={clip}>
+              <circle cx={face} cy={0} r={9} />
+            </clipPath>
+          </defs>
+          <image
+            href={src}
+            x={face - 9}
+            y={-9}
+            width={18}
+            height={18}
+            clipPath={`url(#${clip})`}
+            preserveAspectRatio="xMidYMid slice"
+          />
+        </>
+      ) : (
+        <>
+          <circle cx={face} cy={0} r={9} fill="#0b1f1a" />
+          <text
+            x={face}
+            y={3.5}
+            textAnchor="middle"
+            fill="#c6ef2a"
+            fontSize={10}
+            fontWeight={800}
+          >
+            {letter}
+          </text>
+        </>
+      )}
+      <circle cx={face} cy={0} r={9} fill="none" stroke="rgba(11,31,26,0.18)" />
       {lead && (
-        <svg x={-108} y={-8} width={16} height={16} viewBox="0 0 24 24" aria-hidden>
+        <svg x={face - 12} y={-20} width={13} height={13} viewBox="0 0 24 24" aria-hidden>
           <path
             fill="#c9a227"
             d="M3.2 17.2h17.6v2.4H3.2v-2.4Zm1.1-1.6 2.2-6.4 3.9 3.2L12 4.4l1.6 8 3.9-3.2 2.2 6.4H4.3Z"
           />
         </svg>
       )}
-      <text
-        x={-6}
-        dy={4}
-        textAnchor="end"
-        fill="#0b1f1a"
-        fontSize={13}
-        fontWeight={700}
-      >
+      <text x={-8} dy={4} textAnchor="end" fill="#0b1f1a" fontSize={13} fontWeight={700}>
         {name}
       </text>
     </g>
-  )
-}
-
-function markKind(id: string) {
-  if (id === 'bench' || id === 'incline-bench') return 'barbell'
-  if (id === 'dumbbell-press') return 'dumbbell'
-  if (id === 'squat' || id === 'front-squat') return 'squat'
-  if (id === 'leg-press') return 'sled'
-  if (id === 'seated-row' || id === 'barbell-row' || id === 'db-row') return 'row'
-  if (id === 'lat-pulldown' || id === 'lat-pulldown-neutral' || id === 'pullup') return 'pulldown'
-  if (id === 'rdl' || id === 'deadlift' || id === 'hang-high-pull') return 'hinge'
-  if (id === 'leg-curl' || id === 'leg-ext') return 'knee'
-  if (id.includes('curl')) return 'curl'
-  if (id === 'triceps-pushdown' || id === 'skullcrushers') return 'pushdown'
-  if (id === 'ohp' || id === 'push-press') return 'overhead'
-  if (id.includes('raise') || id === 'face-pull') return 'raise'
-  if (id === 'pec-deck' || id === 'cable-fly') return 'fly'
-  if (id === 'chest-press-machine' || id === 'explosive-pushup') return 'press'
-  if (id === 'bulgarian-split' || id === 'lunges') return 'lunge'
-  if (id === 'calf-raise') return 'calf'
-  return 'core'
-}
-
-function LiftMark({ id }: { id: string }) {
-  const stroke = {
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.8,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-  }
-  const kind = markKind(id)
-  return (
-    <svg className="lift-mark" viewBox="0 0 24 24" aria-hidden>
-      {kind === 'barbell' && (
-        <>
-          <path {...stroke} d="M3 12h18M6.5 9v6M17.5 9v6M3 10.2v3.6M21 10.2v3.6" />
-        </>
-      )}
-      {kind === 'dumbbell' && (
-        <>
-          <path {...stroke} d="M3 12h6M15 12h6M5 9.5v5M7.5 9.5v5M16.5 9.5v5M19 9.5v5" />
-        </>
-      )}
-      {kind === 'squat' && (
-        <>
-          <path {...stroke} d="M8 6.5h8M12 6.5v4.5M7.5 19.5 12 11l4.5 8.5" />
-        </>
-      )}
-      {kind === 'sled' && <path {...stroke} d="M4 17.5 13 8h7M13 8v10" />}
-      {kind === 'row' && <path {...stroke} d="M3.5 12h11M12 8l5.5 4L12 16" />}
-      {kind === 'pulldown' && <path {...stroke} d="M7 5h10M12 5v8M8 11l4 5 4-5" />}
-      {kind === 'hinge' && <path {...stroke} d="M5 17h14M8 17v-3.5M16 17v-3.5M12 6.5v7" />}
-      {kind === 'curl' && <path {...stroke} d="M8 5.5v5.2c0 3.2 8 3.2 8 7.3" />}
-      {kind === 'pushdown' && <path {...stroke} d="M8.5 5h7M12 5v8M8 13.2 12 18l4-4.8" />}
-      {kind === 'overhead' && <path {...stroke} d="M8 6.5h8M12 6.5V12M8.5 19.5 12 12l3.5 7.5" />}
-      {kind === 'raise' && <path {...stroke} d="M12 20v-6M12 14 6 8M12 14l6-6" />}
-      {kind === 'fly' && (
-        <>
-          <path {...stroke} d="M12 14C10 8 6 8 4 12" />
-          <path {...stroke} d="M12 14c2-6 6-6 8-2" />
-        </>
-      )}
-      {kind === 'press' && <path {...stroke} d="M5 8h14M8 8v8h8V8" />}
-      {kind === 'knee' && <path {...stroke} d="M4 16h6l3.2-7 3 4.2H20" />}
-      {kind === 'lunge' && <path {...stroke} d="M8 19V11h7V6M15 11l4.5 8" />}
-      {kind === 'calf' && <path {...stroke} d="M7 18.5h10M12 18.5V9M9 12l3-3.5L15 12" />}
-      {kind === 'core' && <path {...stroke} d="M6.5 8h11M6.5 12h11M6.5 16h11" />}
-    </svg>
   )
 }
 
@@ -241,11 +260,13 @@ function LiftChart({
   exerciseId,
   rows,
   colorFor,
+  avatarFor,
 }: {
   title: string
   exerciseId: string
   rows: BoardLift['rows']
   colorFor: (name: string) => string
+  avatarFor: (name: string) => string | undefined
 }) {
   const leader = rows[0]
   const ranked = rows.map((row, index) => ({
@@ -262,7 +283,8 @@ function LiftChart({
         </h2>
         {leader && (
           <p className="arena-leader">
-            <Crown size={15} />
+            <AvatarFace small src={avatarFor(leader.name)} name={leader.name} />
+            <Crown size={14} />
             {leader.name} · {formatKg(leader.e1rm, 0)}
           </p>
         )}
@@ -275,8 +297,8 @@ function LiftChart({
             <YAxis
               type="category"
               dataKey="name"
-              width={118}
-              tick={<NameTick leader={leader?.name} />}
+              width={136}
+              tick={<NameTick leader={leader?.name} avatarFor={avatarFor} salt={exerciseId} />}
               axisLine={false}
               tickLine={false}
             />
@@ -298,6 +320,7 @@ function LiftChart({
 export function Hall() {
   const { data } = useStore()
   const [lifts, setLifts] = useState<BoardLift[] | null>(null)
+  const [faces, setFaces] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState('Собираю зал…')
 
   useEffect(() => {
@@ -315,6 +338,11 @@ export function Hall() {
         return
       }
       const next = usable(r.lifts)
+      const photos: Record<string, string> = {}
+      for (const person of r.people ?? []) {
+        if (person.name && person.avatar?.startsWith('data:image/')) photos[person.name] = person.avatar
+      }
+      setFaces(photos)
       setLifts(next)
       setMsg(next.length ? '' : 'Пока не с чем сравнивать: в зале нет записанных максимумов.')
     })
@@ -339,6 +367,11 @@ export function Hall() {
     })
   }, [shown, data.sheets?.profile])
 
+  const me = data.sheets?.profile?.trim() ?? ''
+  const avatarFor = (name: string) => {
+    if (name === me && data.sheets?.avatar?.startsWith('data:image/')) return data.sheets.avatar
+    return faces[name]
+  }
   const colorFor = (name: string) => PEOPLE[Math.max(0, names.indexOf(name)) % PEOPLE.length]
 
   const overlay = useMemo(() => {
@@ -376,6 +409,7 @@ export function Hall() {
                 title={exerciseName(data.exercises, lift.exerciseId)}
                 rows={lift.rows}
                 colorFor={colorFor}
+                avatarFor={avatarFor}
               />
             ))}
           </div>
@@ -388,6 +422,7 @@ export function Hall() {
               <ul className="arena-legend">
                 {names.map((name, index) => (
                   <li key={name}>
+                    <AvatarFace small src={avatarFor(name)} name={name} />
                     <i className={`arena-legend__mark arena-legend__mark--${index % 3}`} style={{ background: colorFor(name) }} />
                     {name}
                   </li>
