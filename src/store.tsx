@@ -24,6 +24,7 @@ import {
   defaultProgramForProfile,
   mergeWorkoutsById,
   seedWorkoutsForProfile,
+  workoutsDiffer,
 } from './data/profileSeeds'
 import { mergeExercises } from './lib/exercises'
 import {
@@ -399,45 +400,69 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await initSheetsDb(cfg)
     const pulled = await pullFromSheets(cfg)
     const seed = seedWorkoutsForProfile(profile)
+    const dead = !pulled.ok && /войди по коду/i.test(pulled.error)
+    const pending: { data: AppData | null } = { data: null }
 
     setData((prev) => {
       const samePerson =
-        (prev.sheets?.profile ?? '') === profile && (prev.sheets?.token ?? '') === token
+        (prev.sheets?.profile ?? '').trim().toLowerCase() === profile.trim().toLowerCase()
       const incoming = pulled.ok ? normalize(pulled.data) : null
+      const keepLocal =
+        samePerson ||
+        (profile.trim() === 'Илья' &&
+          (incoming?.workouts.length ?? 0) === 0 &&
+          prev.workouts.length > 0)
       const workouts = mergeWorkoutsById(
         seed,
         incoming?.workouts ?? [],
-        samePerson ? prev.workouts : [],
+        keepLocal ? prev.workouts : [],
       )
       const next: AppData = {
         ...(incoming ?? prev),
         exercises: mergeExercises(incoming?.exercises ?? prev.exercises),
         workouts,
-        bodyWeight: incoming?.bodyWeight ?? (samePerson ? prev.bodyWeight : []),
-        jumpLogs: incoming?.jumpLogs ?? (samePerson ? prev.jumpLogs : []),
+        bodyWeight: incoming?.bodyWeight ?? (keepLocal ? prev.bodyWeight : []),
+        jumpLogs: incoming?.jumpLogs ?? (keepLocal ? prev.jumpLogs : []),
         customPrograms: mergeCustomPrograms(
-          samePerson ? prev.customPrograms : [],
+          keepLocal ? prev.customPrograms : [],
           incoming?.customPrograms ?? [],
         ),
         sheets: {
           ...cfg,
-          avatar: (pulled.ok && pulled.avatar) || (samePerson ? prev.sheets?.avatar : undefined),
-          lastSyncAt: new Date().toISOString(),
+          token: dead ? '' : cfg.token,
+          avatar: (pulled.ok && pulled.avatar) || (keepLocal ? prev.sheets?.avatar : undefined),
+          lastSyncAt: prev.sheets?.lastSyncAt,
         },
         activeProgramId:
           incoming?.activeProgramId ||
           programId ||
-          (samePerson ? prev.activeProgramId : undefined),
+          (keepLocal ? prev.activeProgramId : undefined),
       }
       const seeded = applyProfileSeed(next, profile)
-      if (cfg.token && seed.length && (incoming?.workouts.length ?? 0) < seed.length) {
-        void pushToSheets(cfg, seeded)
+      const remote = incoming?.workouts ?? []
+      if (!dead && cfg.token && workoutsDiffer(seeded.workouts, remote)) {
+        pending.data = seeded
       }
       return seeded
     })
 
+    if (dead) {
+      return 'Сессия к таблице закрылась. Введи код ещё раз — история на этом компьютере останется.'
+    }
     if (!pulled.ok) {
       return `Вход: ${profile}. Таблица: ${pulled.error}`
+    }
+    if (pending.data) {
+      const snapshot = pending.data
+      const pushed = await pushToSheets(cfg, snapshot)
+      if (!pushed.ok) return `История на месте, в таблицу не ушла: ${pushed.error}`
+      setData((prev) => ({
+        ...prev,
+        sheets: prev.sheets
+          ? { ...prev.sheets, lastSyncAt: new Date().toISOString() }
+          : prev.sheets,
+      }))
+      return `Привет, ${profile}. ${snapshot.workouts.length} тренировок записаны в таблицу. На телефоне обнови страницу.`
     }
     return seed.length || (pulled.data.workouts?.length ?? 0)
       ? `Привет, ${profile}. Это твой дневник.`
@@ -512,8 +537,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!cfg.token) return 'Сначала войди по коду'
     const r = await pullFromSheets(cfg)
     if (!r.ok) return 'Ошибка: ' + r.error
+    const merged = mergeWorkoutsById(r.data.workouts ?? [], data.workouts)
     setData({
       ...r.data,
+      workouts: merged,
       sheets: {
         ...cfg,
         avatar: r.avatar || cfg.avatar,
@@ -524,8 +551,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         r.data.customPrograms ?? [],
       ),
     })
+    if (workoutsDiffer(merged, r.data.workouts ?? [])) {
+      const pushed = await pushToSheets(cfg, { ...data, ...r.data, workouts: merged, sheets: cfg })
+      if (!pushed.ok) return `Собрал дневники, в таблицу не ушло: ${pushed.error}`
+    }
     return 'Загружено из таблицы'
-  }, [data.sheets, data.customPrograms])
+  }, [data.sheets, data.customPrograms, data.workouts])
 
   const pingSheetsConn = useCallback(async () => {
     const r = await pingSheets(withDefaultSheets(data.sheets))

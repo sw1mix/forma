@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useStore } from '../store'
 
 export function Login() {
-  const { loginWithCode } = useStore()
+  const { loginWithCode, data } = useStore()
+  const kept = data.workouts.length
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
@@ -43,6 +44,12 @@ export function Login() {
       <section className="panel">
         <h2>Вход</h2>
         <p className="muted">Имя пишешь сам. Код — тот, что скинул Илья.</p>
+        {kept > 0 && (
+          <p className="muted">
+            На этом компьютере уже есть тренировки: {kept}. Войди тем же кодом — они
+            запишутся в таблицу и появятся на телефоне.
+          </p>
+        )}
         <label className="field-label" style={{ marginTop: 12 }}>
           Как тебя зовут
           <input

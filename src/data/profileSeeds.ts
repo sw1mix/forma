@@ -36,6 +36,12 @@ export function mergeWorkoutsById(...lists: Workout[][]): Workout[] {
   return [...map.values()].sort((a, b) => b.date.localeCompare(a.date))
 }
 
+export function workoutsDiffer(left: Workout[], right: Workout[]): boolean {
+  if (left.length !== right.length) return true
+  const byId = new Map(right.map((workout) => [workout.id, workout]))
+  return left.some((workout) => JSON.stringify(byId.get(workout.id)) !== JSON.stringify(workout))
+}
+
 export function applyProfileSeed(data: AppData, profile: string): AppData {
   const seed = SEEDS[profile.trim()]
   if (!seed) {
