@@ -1,6 +1,9 @@
-import type { AppData, SheetsConfig } from '../types'
+import type { AppData, SheetsConfig, Workout } from '../types'
 import { FORMA_SHEETS_URL } from './config'
 import { PROGRAMS, type Program } from './programs'
+
+/** Лимит GET+b64: браузеры/прокси режут длинный URL. Держим запас. */
+const MAX_B64 = 10000
 
 /** Всегда берём вшитый URL (друзьям ничего не вводить) */
 export function withDefaultSheets(config?: SheetsConfig | null): SheetsConfig {
@@ -31,7 +34,7 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
   }
 }
 
-function toBase64Url(obj: unknown): string {
+function toBase64(obj: unknown): string {
   const json = JSON.stringify(obj)
   const bytes = new TextEncoder().encode(json)
   let bin = ''
@@ -41,12 +44,43 @@ function toBase64Url(obj: unknown): string {
   return btoa(bin)
 }
 
+/** Только shared custom — builtins на сервере уже есть, тащить их в URL нельзя. */
+export function sharedCustomsOnly(customPrograms: Program[]): Program[] {
+  return customPrograms.filter((p) => p.custom && p.shared)
+}
+
+/** @deprecated alias */
 export function sharedCatalog(customPrograms: Program[]): Program[] {
-  const sharedCustoms = customPrograms.filter((p) => p.custom && p.shared)
-  const map = new Map<string, Program>()
-  for (const p of PROGRAMS) map.set(p.id, p)
-  for (const p of sharedCustoms) map.set(p.id, p)
-  return [...map.values()]
+  return sharedCustomsOnly(customPrograms)
+}
+
+type PushOk = { ok: true; protocols?: number; names?: string[] }
+type PushErr = { ok: false; error: string }
+
+async function getPush(config: SheetsConfig, payload: unknown): Promise<PushOk | PushErr> {
+  const b64 = toBase64(payload)
+  if (b64.length > MAX_B64) {
+    return {
+      ok: false,
+      error: `Пакет слишком большой (${b64.length} > ${MAX_B64}). Сократи историю или публикуй протокол отдельно.`,
+    }
+  }
+  try {
+    const url = new URL(config.webhookUrl)
+    url.searchParams.set('action', 'push')
+    url.searchParams.set('profile', config.profile)
+    url.searchParams.set('b64', b64)
+    const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
+    const json = await readJson(res)
+    if (json.ok === false) return { ok: false, error: String(json.error ?? 'Ошибка скрипта') }
+    return {
+      ok: true,
+      protocols: Number(json.protocols ?? 0),
+      names: Array.isArray(json.protocolNames) ? (json.protocolNames as string[]) : undefined,
+    }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Сеть недоступна' }
+  }
 }
 
 /** Проверка связи */
@@ -84,43 +118,94 @@ export async function initSheetsDb(
   }
 }
 
-/** Выгрузка через GET+base64 (POST у Google часто ломается) */
+/**
+ * Публикация каталога без дневника.
+ * Не затирает профиль и чужие shared-протоколы (сервер мержит).
+ */
+export async function pushSharedCatalog(
+  config: SheetsConfig,
+  customPrograms: Program[],
+): Promise<PushOk | PushErr> {
+  const cfg = withDefaultSheets(config)
+  const bad = assertConfig(cfg)
+  if (bad) return { ok: false, error: bad }
+  return getPush(cfg, {
+    catalogOnly: true,
+    catalog: sharedCustomsOnly(customPrograms),
+  })
+}
+
+function chunkWorkouts(workouts: Workout[], buildSize: (chunk: Workout[]) => number): Workout[][] {
+  if (workouts.length === 0) return [[]]
+  const chunks: Workout[][] = []
+  let buf: Workout[] = []
+  for (const w of workouts) {
+    const trial = [...buf, w]
+    const size = buildSize(trial)
+    if (size > MAX_B64 && buf.length > 0) {
+      chunks.push(buf)
+      buf = [w]
+      if (buildSize(buf) > MAX_B64) {
+        throw new Error('Одна тренировка слишком большая для выгрузки')
+      }
+    } else if (size > MAX_B64) {
+      throw new Error('Не удалось упаковать выгрузку')
+    } else {
+      buf = trial
+    }
+  }
+  chunks.push(buf)
+  return chunks
+}
+
+/** Выгрузка профиля (+ каталог shared). Дневник режется на чанки под лимит URL. */
 export async function pushToSheets(
   config: SheetsConfig,
   data: AppData,
-): Promise<{ ok: true; protocols?: number; names?: string[] } | { ok: false; error: string }> {
+): Promise<PushOk | PushErr> {
   const cfg = withDefaultSheets(config)
   const bad = assertConfig(cfg)
   if (bad) return { ok: false, error: bad }
 
-  const payload = {
-    data: { ...data, sheets: cfg },
-    catalog: sharedCatalog(data.customPrograms),
-  }
-  const b64 = toBase64Url(payload)
-  if (b64.length > 15000) {
-    return {
-      ok: false,
-      error: 'Слишком много данных для одной выгрузки. Экспортируй JSON или сократи историю.',
-    }
+  const customs = (data.customPrograms ?? []).filter((p) => p.custom)
+
+  const cat = await pushSharedCatalog(cfg, customs)
+  if (!cat.ok) return cat
+
+  // exercises не тащим — на клиенте есть DEFAULT + merge при pull
+  const meta = {
+    version: data.version ?? 1,
+    exercises: [] as AppData['exercises'],
+    bodyWeight: data.bodyWeight ?? [],
+    jumpLogs: data.jumpLogs ?? [],
+    customPrograms: customs,
+    activeProgramId: data.activeProgramId,
   }
 
+  // каталог уже ушёл отдельно — в профиле его не дублируем (экономия URL)
+  let chunks: Workout[][]
   try {
-    const url = new URL(cfg.webhookUrl)
-    url.searchParams.set('action', 'push')
-    url.searchParams.set('profile', cfg.profile)
-    url.searchParams.set('b64', b64)
-    const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' })
-    const json = await readJson(res)
-    if (json.ok === false) return { ok: false, error: String(json.error ?? 'Ошибка скрипта') }
-    return {
-      ok: true,
-      protocols: Number(json.protocols ?? 0),
-      names: Array.isArray(json.protocolNames) ? (json.protocolNames as string[]) : undefined,
-    }
+    chunks = chunkWorkouts(data.workouts ?? [], (chunk) =>
+      toBase64({
+        catalogOnly: false,
+        data: { ...meta, workouts: chunk },
+      }).length,
+    )
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'Сеть недоступна' }
+    return { ok: false, error: e instanceof Error ? e.message : 'Ошибка упаковки' }
   }
+
+  let last: PushOk | PushErr = cat
+  for (let i = 0; i < chunks.length; i++) {
+    const payload =
+      i === 0
+        ? { catalogOnly: false, data: { ...meta, workouts: chunks[i] } }
+        : { catalogOnly: false, appendWorkouts: true, data: { workouts: chunks[i] } }
+    last = await getPush(cfg, payload)
+    if (!last.ok) return last
+  }
+
+  return last
 }
 
 export async function pullFromSheets(

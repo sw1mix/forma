@@ -32,15 +32,60 @@ function doGet(e) {
     try {
       var raw = Utilities.newBlob(Utilities.base64Decode(b64)).getDataAsString('UTF-8');
       var body = JSON.parse(raw);
-      var catalog = mergePrograms_(BUILTIN_PROGRAMS, body.catalog || (body.data && body.data.customPrograms) || []);
-      catalog = catalog.filter(function (p) {
-        if (!p || !p.id) return false;
-        if (!p.custom) return true;
-        return p.shared === true;
-      });
-      catalog = mergePrograms_(BUILTIN_PROGRAMS, catalog);
-      writeSharedPrograms_(catalog);
-      writeReadableProtocols_(catalog);
+      var catalogOnly = body.catalogOnly === true;
+      var appendWorkouts = body.appendWorkouts === true;
+
+      // Каталог: МЕРЖИМ с тем, что уже в таблице (не затираем чужие shared)
+      if (!appendWorkouts) {
+        var incoming = body.catalog;
+        if (!incoming || !incoming.length) {
+          incoming = (body.data && body.data.customPrograms) || [];
+        }
+        incoming = (incoming || []).filter(function (p) {
+          if (!p || !p.id) return false;
+          if (!p.custom) return true;
+          return p.shared === true;
+        });
+        var catalog = mergePrograms_(BUILTIN_PROGRAMS, readSharedPrograms_());
+        catalog = mergePrograms_(catalog, incoming);
+        catalog = catalog.filter(function (p) {
+          if (!p || !p.id) return false;
+          if (!p.custom) return true;
+          return p.shared === true;
+        });
+        catalog = mergePrograms_(BUILTIN_PROGRAMS, catalog);
+        writeSharedPrograms_(catalog);
+        writeReadableProtocols_(catalog);
+      }
+
+      if (catalogOnly) {
+        return json_({
+          ok: true,
+          protocols: readSharedPrograms_().length,
+          profile: profileG,
+          protocolNames: readSharedPrograms_().map(function (p) { return p.shortName; }),
+          via: 'get-catalog',
+        });
+      }
+
+      if (appendWorkouts && body.data) {
+        var cur = readProfileData_(profileG);
+        var byId = {};
+        (cur.workouts || []).forEach(function (w) { if (w && w.id) byId[w.id] = w; });
+        ((body.data && body.data.workouts) || []).forEach(function (w) { if (w && w.id) byId[w.id] = w; });
+        cur.workouts = Object.keys(byId).map(function (k) { return byId[k]; });
+        writeProfile_(profileG, cur);
+        writeWorkoutLog_(profileG, cur);
+        return json_({
+          ok: true,
+          protocols: readSharedPrograms_().length,
+          profile: profileG,
+          protocolNames: readSharedPrograms_().map(function (p) { return p.shortName; }),
+          via: 'get-append',
+          workouts: cur.workouts.length,
+        });
+      }
+
       if (body.data) {
         writeProfile_(profileG, body.data);
         writeWorkoutLog_(profileG, body.data);
@@ -78,26 +123,31 @@ function doPost(e) {
       return json_({ ok: true, pong: true });
     }
 
-    // каталог: built-in + shared customs из payload
-    var catalog = body.catalog;
-    if (!catalog || !catalog.length) {
-      catalog = mergePrograms_(BUILTIN_PROGRAMS, (body.data && body.data.customPrograms) || []);
-    } else {
-      catalog = mergePrograms_(BUILTIN_PROGRAMS, catalog);
+    // каталог: мержим с уже сохранёнными (не затираем чужие shared)
+    var incomingPost = body.catalog;
+    if (!incomingPost || !incomingPost.length) {
+      incomingPost = (body.data && body.data.customPrograms) || [];
     }
-    // в общий каталог только shared custom (или все custom с shared!==false для совместимости)
-    catalog = catalog.filter(function (p) {
+    incomingPost = (incomingPost || []).filter(function (p) {
       if (!p || !p.id) return false;
-      if (!p.custom) return true; // built-in
+      if (!p.custom) return true;
       return p.shared === true;
     });
-    // всегда держим built-in
+    var catalog = mergePrograms_(BUILTIN_PROGRAMS, readSharedPrograms_());
+    catalog = mergePrograms_(catalog, incomingPost);
+    catalog = catalog.filter(function (p) {
+      if (!p || !p.id) return false;
+      if (!p.custom) return true;
+      return p.shared === true;
+    });
     catalog = mergePrograms_(BUILTIN_PROGRAMS, catalog);
 
     writeSharedPrograms_(catalog);
     writeReadableProtocols_(catalog);
 
-    if (profile && body.data) {
+    if (body.catalogOnly) {
+      // только каталог
+    } else if (profile && body.data) {
       writeProfile_(profile, body.data);
       writeWorkoutLog_(profile, body.data);
     } else if (profile && (action === 'seed' || action === 'init')) {
@@ -190,6 +240,21 @@ function writeReadableProtocols_(programs) {
       });
     });
   });
+}
+
+function readProfileData_(profile) {
+  var sh = ensureSheet_(profile);
+  var raw = String(sh.getRange('A1').getValue() || '{}');
+  try {
+    var data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') {
+      return { version: 1, exercises: [], workouts: [], bodyWeight: [], jumpLogs: [], customPrograms: [] };
+    }
+    if (!Array.isArray(data.workouts)) data.workouts = [];
+    return data;
+  } catch (e) {
+    return { version: 1, exercises: [], workouts: [], bodyWeight: [], jumpLogs: [], customPrograms: [] };
+  }
 }
 
 function writeProfile_(profile, data) {

@@ -42,7 +42,8 @@ export function Programs() {
       </header>
       <p className="lede">
         Готовые протоколы друзей и свои. История только у активного. Свой протокол сначала виден
-        только тебе — кнопка «Поделиться» публикует его всем в общей базе.
+        только тебе — «Поделиться» публикует в общую базу (нужно имя в «Ещё»). Если не доехало —
+        ошибка на экране, статус «общий» не ставится.
       </p>
       {shareMsg && <p className="toast">{shareMsg}</p>}
 
@@ -178,11 +179,9 @@ function ProgramDetail({
               <button type="button" className="btn btn--subtle" onClick={onEdit}>
                 Редактировать
               </button>
-              {!program.shared && (
-                <button type="button" className="btn btn--primary" onClick={onShare}>
-                  Поделиться
-                </button>
-              )}
+              <button type="button" className="btn btn--primary" onClick={onShare}>
+                {program.shared ? 'Обновить в базе' : 'Поделиться'}
+              </button>
               <button type="button" className="btn btn--danger" onClick={onDelete}>
                 Удалить
               </button>

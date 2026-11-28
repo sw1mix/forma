@@ -25,6 +25,7 @@ import {
   mergeCustomPrograms,
   pingSheets,
   pullFromSheets,
+  pushSharedCatalog,
   pushToSheets,
   withDefaultSheets,
 } from './lib/sheets'
@@ -410,25 +411,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const shareProgram = useCallback(
     async (programId: string) => {
-      const nextData: AppData = {
-        ...data,
-        sheets: withDefaultSheets(data.sheets),
-        customPrograms: data.customPrograms.map((p) =>
+      const cfg = withDefaultSheets(data.sheets)
+      if (!cfg.profile) {
+        return 'Сначала укажи имя в «Ещё», потом снова нажми «Поделиться».'
+      }
+      const target = data.customPrograms.find((p) => p.id === programId)
+      if (!target?.custom) return 'Можно делиться только своим протоколом'
+
+      // shared только после успеха — иначе кнопка пропадает, а в таблице пусто
+      const nextPrograms = data.customPrograms.map((p) =>
+        p.id === programId ? { ...p, shared: true } : p,
+      )
+      const r = await pushSharedCatalog(cfg, nextPrograms)
+      if (!r.ok) return 'Не доехало в таблицу: ' + r.error
+
+      setData((prev) => ({
+        ...prev,
+        sheets: { ...cfg, lastSyncAt: new Date().toISOString() },
+        customPrograms: prev.customPrograms.map((p) =>
           p.id === programId ? { ...p, shared: true } : p,
         ),
-      }
-      setData(nextData)
-      if (!nextData.sheets?.profile) {
-        return 'Протокол помечен «общий». Укажи имя в «Ещё», затем нажми «Выгрузить» или «Поделиться» ещё раз.'
-      }
-      const init = await initSheetsDb(nextData.sheets)
-      if (!init.ok) return 'Ошибка init: ' + init.error
-      const r = await pushToSheets(nextData.sheets, nextData)
-      if (!r.ok) return 'Ошибка выгрузки: ' + r.error
-      markSynced()
-      return 'Протокол доступен всем друзьям'
+      }))
+      const names = r.names?.length ? ` (${r.names.join(', ')})` : ''
+      return `В общей базе: ${r.protocols ?? '—'} протокол(ов)${names}`
     },
-    [data, markSynced],
+    [data],
   )
 
   const replaceData = useCallback((next: AppData) => {
